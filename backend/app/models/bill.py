@@ -3,8 +3,15 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Optional, List
 from sqlalchemy import (
-    String, Boolean, Date, DateTime, Numeric, ForeignKey,
-    CheckConstraint, UniqueConstraint, Index
+    String,
+    Boolean,
+    Date,
+    DateTime,
+    Numeric,
+    ForeignKey,
+    CheckConstraint,
+    UniqueConstraint,
+    Index,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -16,7 +23,7 @@ class UpcomingRadar(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     __table_args__ = (
         CheckConstraint(
             "(user_id IS NOT NULL AND family_group_id IS NULL) OR (user_id IS NULL AND family_group_id IS NOT NULL)",
-            name="ck_bill_ownership_xor"
+            name="ck_bill_ownership_xor",
         ),
         CheckConstraint("amount >= 0", name="ck_bill_non_negative_amount"),
         Index("ix_radars_family_due", "family_group_id", "due_date"),
@@ -39,12 +46,27 @@ class UpcomingRadar(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     due_date: Mapped[date] = mapped_column(Date, nullable=False, index=True)
     consumer_number: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
     category: Mapped[str] = mapped_column(String(50), default="utility", nullable=False)
-    bill_status: Mapped[str] = mapped_column(String(20), default="UNPAID", nullable=False, index=True)  # UNPAID, PAID, PAID_UNVERIFIED, OVERDUE
-    recurrence_interval: Mapped[str] = mapped_column(String(20), default="NONE", nullable=False)  # NONE, WEEKLY, MONTHLY, QUARTERLY, YEARLY
-    next_bill_generated: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
-    paid_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
-    last_reconciled_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
-    deleted_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    bill_status: Mapped[str] = mapped_column(
+        String(20), default="UNPAID", nullable=False, index=True
+    )  # UNPAID, PAID, PAID_UNVERIFIED, OVERDUE
+    recurrence_interval: Mapped[str] = mapped_column(
+        String(20), default="NONE", nullable=False
+    )  # NONE, WEEKLY, MONTHLY, QUARTERLY, YEARLY
+    anchor_day: Mapped[Optional[int]] = mapped_column(
+        nullable=True
+    )  # Original anchor day of month (1-31)
+    next_bill_generated: Mapped[bool] = mapped_column(
+        Boolean, default=False, nullable=False
+    )
+    paid_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    last_reconciled_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    deleted_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
     # Relationships
     reminders: Mapped[List["BillReminder"]] = relationship(
@@ -63,7 +85,11 @@ class BillReminder(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     )
     trigger_date: Mapped[date] = mapped_column(Date, nullable=False)
     offset_days: Mapped[int] = mapped_column(nullable=False)  # 3, 1, 0
-    notification_status: Mapped[str] = mapped_column(String(20), default="SCHEDULED", nullable=False)  # SCHEDULED, SENT, SKIPPED
+    notification_status: Mapped[str] = mapped_column(
+        String(20), default="SCHEDULED", nullable=False
+    )  # SCHEDULED, SENT, SKIPPED
 
     # Relationships
-    bill: Mapped["UpcomingRadar"] = relationship("UpcomingRadar", back_populates="reminders")
+    bill: Mapped["UpcomingRadar"] = relationship(
+        "UpcomingRadar", back_populates="reminders"
+    )

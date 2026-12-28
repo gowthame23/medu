@@ -2,9 +2,7 @@ import uuid
 from datetime import datetime
 from decimal import Decimal
 from typing import Optional, List, Dict, Any
-from sqlalchemy import (
-    String, DateTime, Numeric, ForeignKey, JSON, Text, Index
-)
+from sqlalchemy import String, DateTime, Numeric, ForeignKey, JSON, Index, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base, TimestampMixin, UUIDPrimaryKeyMixin, utc_now
@@ -19,7 +17,14 @@ class PaymentTransaction(Base, UUIDPrimaryKeyMixin, TimestampMixin):
             "uq_bill_active_payment",
             "bill_id",
             unique=True,
-            postgresql_where="status IN ('PENDING', 'SUCCESS')",
+            postgresql_where=text("status IN ('PENDING', 'SUCCESS')"),
+            sqlite_where=text("status IN ('PENDING', 'SUCCESS')"),
+        ),
+        Index(
+            "uq_bill_idempotency",
+            "bill_id",
+            "idempotency_key",
+            unique=True,
         ),
     )
 
@@ -28,18 +33,34 @@ class PaymentTransaction(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     )
     idempotency_key: Mapped[str] = mapped_column(String(64), nullable=False)
     amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
-    status: Mapped[str] = mapped_column(String(20), default="PENDING", nullable=False)  # PENDING, SUCCESS, FAILED
-    payment_reference: Mapped[Optional[str]] = mapped_column(String(64), unique=True, nullable=True)
+    status: Mapped[str] = mapped_column(
+        String(20), default="PENDING", nullable=False
+    )  # PENDING, SUCCESS, FAILED
+    payment_reference: Mapped[Optional[str]] = mapped_column(
+        String(64), unique=True, nullable=True
+    )
     paid_by_user_id: Mapped[Optional[uuid.UUID]] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
-    paid_by_display_name_snapshot: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
-    provider: Mapped[str] = mapped_column(String(50), default="SANDBOX_UPI", nullable=False)
-    verified_timestamp: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    paid_by_display_name_snapshot: Mapped[Optional[str]] = mapped_column(
+        String(100), nullable=True
+    )
+    provider: Mapped[str] = mapped_column(
+        String(50), default="SANDBOX_UPI", nullable=False
+    )
+    verified_timestamp: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     failure_reason: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
-    provider_intent_id: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
-    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    last_reconciled_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    provider_intent_id: Mapped[Optional[str]] = mapped_column(
+        String(100), nullable=True
+    )
+    expires_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False
+    )
+    last_reconciled_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
     # Relationships
     events: Mapped[List["PaymentEvent"]] = relationship(
@@ -51,7 +72,12 @@ class PaymentEvent(Base, UUIDPrimaryKeyMixin):
     __tablename__ = "payment_events"
 
     transaction_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("payment_transactions.id", ondelete="CASCADE"), index=True, nullable=False
+        ForeignKey("payment_transactions.id", ondelete="CASCADE"),
+        index=True,
+        nullable=False,
+    )
+    event_id: Mapped[Optional[str]] = mapped_column(
+        String(128), unique=True, index=True, nullable=True
     )
     from_status: Mapped[str] = mapped_column(String(20), nullable=False)
     to_status: Mapped[str] = mapped_column(String(20), nullable=False)
@@ -61,4 +87,6 @@ class PaymentEvent(Base, UUIDPrimaryKeyMixin):
     )
 
     # Relationships
-    transaction: Mapped["PaymentTransaction"] = relationship("PaymentTransaction", back_populates="events")
+    transaction: Mapped["PaymentTransaction"] = relationship(
+        "PaymentTransaction", back_populates="events"
+    )

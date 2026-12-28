@@ -1,11 +1,13 @@
 from datetime import date, timedelta
 from decimal import Decimal
-from app.providers.base import BillFetchProvider, FetchedBill
+from app.providers.base import BillFetchProvider
 from app.schemas.bill import FetchedBillResponse
 
 
 class MockBBPSProvider(BillFetchProvider):
-    async def fetch_bill(self, biller_id: str, consumer_number: str) -> FetchedBillResponse:
+    async def fetch_bill(
+        self, biller_id: str, consumer_number: str
+    ) -> FetchedBillResponse:
         biller_map = {
             "BESCOM": ("Electricity Bill (BESCOM)", Decimal("2450.00"), "Utilities"),
             "AIRTEL": ("Airtel Fiber Broadband", Decimal("1179.00"), "Utilities"),
@@ -28,5 +30,5 @@ class MockBBPSProvider(BillFetchProvider):
             consumer_number=consumer_number,
             amount=amount,
             due_date=tomorrow,
-            category=cat
+            category=cat,
         )

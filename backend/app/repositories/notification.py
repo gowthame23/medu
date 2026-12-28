@@ -17,39 +17,42 @@ class NotificationRepository:
         type_str: str,
         title: str,
         message: str,
-        related_bill_id: Optional[uuid.UUID] = None
+        related_bill_id: Optional[uuid.UUID] = None,
+        dedupe_key: Optional[str] = None,
     ) -> Notification:
-        # Guarantee: No loan information in notification message
+        # Never put loan details in a notification
         notif = Notification(
             user_id=user_id,
             type=type_str,
             title=title,
             message=message,
             related_bill_id=related_bill_id,
-            is_read=False
+            dedupe_key=dedupe_key,
+            is_read=False,
         )
         self.db.add(notif)
         await self.db.commit()
         await self.db.refresh(notif)
         return notif
 
-    async def get_notifications(self, user_id: uuid.UUID) -> List[Notification]:
+    async def get_notifications(
+        self, user_id: uuid.UUID, limit: int = 50, offset: int = 0
+    ) -> List[Notification]:
         query = (
             select(Notification)
             .where(Notification.user_id == user_id)
-            .order_by(Notification.created_at.desc())
+            .order_by(Notification.created_at.desc(), Notification.id.desc())
+            .limit(limit)
+            .offset(offset)
         )
         result = await self.db.execute(query)
-        return result.scalars().all()
+        return list(result.scalars().all())
 
     async def mark_read(self, user_id: uuid.UUID, notification_id: uuid.UUID) -> bool:
         now = datetime.now(timezone.utc)
         stmt = (
             update(Notification)
-            .where(
-                Notification.id == notification_id,
-                Notification.user_id == user_id
-            )
+            .where(Notification.id == notification_id, Notification.user_id == user_id)
             .values(is_read=True, read_at=now)
         )
         result = await self.db.execute(stmt)

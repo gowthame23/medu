@@ -1,11 +1,14 @@
 import enum
 import uuid
 from datetime import datetime
-from typing import Optional, List
+from typing import TYPE_CHECKING, Optional, List
 from sqlalchemy import String, DateTime, ForeignKey, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base, TimestampMixin, UUIDPrimaryKeyMixin, utc_now
+
+if TYPE_CHECKING:
+    from app.models.user import User
 
 
 class FamilyRole(str, enum.Enum):
@@ -24,11 +27,15 @@ class FamilyGroup(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     __tablename__ = "family_groups"
 
     group_name: Mapped[str] = mapped_column(String(100), nullable=False)
-    timezone: Mapped[str] = mapped_column(String(50), default="Asia/Kolkata", nullable=False)
+    timezone: Mapped[str] = mapped_column(
+        String(50), default="Asia/Kolkata", nullable=False
+    )
     created_by_user_id: Mapped[Optional[uuid.UUID]] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
-    deleted_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    deleted_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
     # Relationships
     members: Mapped[List["FamilyMember"]] = relationship(
@@ -51,11 +58,17 @@ class FamilyMember(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     family_group_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("family_groups.id", ondelete="CASCADE"), index=True, nullable=False
     )
-    role: Mapped[str] = mapped_column(String(20), default=FamilyRole.MEMBER.value, nullable=False)
-    joined_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+    role: Mapped[str] = mapped_column(
+        String(20), default=FamilyRole.MEMBER.value, nullable=False
+    )
+    joined_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=False
+    )
 
     # Relationships
-    family_group: Mapped["FamilyGroup"] = relationship("FamilyGroup", back_populates="members")
+    family_group: Mapped["FamilyGroup"] = relationship(
+        "FamilyGroup", back_populates="members"
+    )
     user: Mapped["User"] = relationship("User")
 
 
@@ -66,13 +79,23 @@ class FamilyInvitation(Base, UUIDPrimaryKeyMixin, TimestampMixin):
         ForeignKey("family_groups.id", ondelete="CASCADE"), index=True, nullable=False
     )
     email: Mapped[str] = mapped_column(String(255), index=True, nullable=False)
-    token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
+    token_hash: Mapped[str] = mapped_column(
+        String(64), unique=True, index=True, nullable=False
+    )
     invited_by_user_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"), nullable=False
     )
-    status: Mapped[str] = mapped_column(String(20), default=InvitationStatus.PENDING.value, nullable=False)
-    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    accepted_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    status: Mapped[str] = mapped_column(
+        String(20), default=InvitationStatus.PENDING.value, nullable=False
+    )
+    expires_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False
+    )
+    accepted_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
     # Relationships
-    family_group: Mapped["FamilyGroup"] = relationship("FamilyGroup", back_populates="invitations")
+    family_group: Mapped["FamilyGroup"] = relationship(
+        "FamilyGroup", back_populates="invitations"
+    )

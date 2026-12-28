@@ -1,6 +1,6 @@
 import uuid
 from typing import Optional, Tuple
-from fastapi import Depends, Header, HTTPException, status
+from fastapi import Depends
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -21,7 +21,7 @@ bearer_scheme = HTTPBearer(auto_error=False)
 
 async def get_current_user(
     auth: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
 ) -> User:
     """Authenticates user via short-lived JWT."""
     if not auth or not auth.credentials:
@@ -30,7 +30,7 @@ async def get_current_user(
     try:
         payload = decode_access_token(auth.credentials)
         user_id_str: str = payload.get("sub")
-        if not user_id_str:
+        if not user_id_str or payload.get("type") != "access":
             raise AuthenticationFailedException("Invalid token payload")
         user_id = uuid.UUID(user_id_str)
     except (jwt.PyJWTError, ValueError):
@@ -43,6 +43,10 @@ async def get_current_user(
     if not user:
         raise AuthenticationFailedException("User not found or inactive")
 
+    # Tokens issued before a password change or "log out everywhere" are rejected.
+    if payload.get("ver", 0) != (user.token_version or 0):
+        raise AuthenticationFailedException("Session has ended, please sign in again")
+
     return user
 
 
@@ -54,11 +58,10 @@ class FamilyAccessChecker:
         self,
         id: uuid.UUID,  # matches family group id path param {id}
         current_user: User = Depends(get_current_user),
-        db: AsyncSession = Depends(get_db)
+        db: AsyncSession = Depends(get_db),
     ) -> Tuple[User, FamilyMember]:
         query = select(FamilyMember).where(
-            FamilyMember.family_group_id == id,
-            FamilyMember.user_id == current_user.id
+            FamilyMember.family_group_id == id, FamilyMember.user_id == current_user.id
         )
         result = await db.execute(query)
         membership = result.scalar_one_or_none()

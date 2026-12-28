@@ -85,10 +85,37 @@ class RateLimitExceededException(MendAppException):
         )
 
 
+class InvalidOrExpiredCodeException(MendAppException):
+    def __init__(self, message: str = "Invalid or expired verification code"):
+        super().__init__(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            code="INVALID_OR_EXPIRED_CODE",
+            message=message,
+        )
+
+
+class EmailNotVerifiedException(MendAppException):
+    def __init__(self, message: str = "Email verification required for payments"):
+        super().__init__(
+            status_code=status.HTTP_403_FORBIDDEN,
+            code="EMAIL_NOT_VERIFIED",
+            message=message,
+        )
+
+
 class UnprocessableFinancialEntityException(MendAppException):
     def __init__(self, message: str):
         super().__init__(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             code="INVALID_FINANCIAL_FORMAT",
+            message=message,
+        )
+
+
+class ValidationException(MendAppException):
+    def __init__(self, message: str, code: str = "VALIDATION_ERROR"):
+        super().__init__(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            code=code,
             message=message,
         )

@@ -1,10 +1,11 @@
 import uuid
 from typing import List, Optional
-from fastapi import APIRouter, Depends, Header, status
+from fastapi import APIRouter, Depends, Header, Query, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.deps import get_current_user
+from app.core.rate_limit import get_client_ip
 from app.models.user import User
 from app.services.bill import BillService
 from app.services.payment import PaymentService
@@ -21,18 +22,32 @@ router = APIRouter(prefix="/bills", tags=["Personal Bills"])
 
 @router.get("", response_model=List[UpcomingRadarResponse])
 async def list_personal_bills(
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
 ):
     service = BillService(db)
-    return await service.get_personal_bills(current_user.id)
+    return await service.get_personal_bills(current_user.id, limit=limit, offset=offset)
 
 
-@router.post("", response_model=UpcomingRadarResponse, status_code=status.HTTP_201_CREATED)
+@router.get("/radar", response_model=List[UpcomingRadarResponse])
+async def get_personal_radar(
+    horizon_days: int = Query(7, ge=1, le=365),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    service = BillService(db)
+    return await service.get_personal_radar(current_user.id, horizon_days=horizon_days)
+
+
+@router.post(
+    "", response_model=UpcomingRadarResponse, status_code=status.HTTP_201_CREATED
+)
 async def create_personal_bill(
     data: UpcomingRadarCreateRequest,
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
 ):
     service = BillService(db)
     return await service.create_personal_bill(
@@ -42,7 +57,7 @@ async def create_personal_bill(
         due_date=data.due_date,
         consumer_number=data.consumer_number,
         category=data.category or "utility",
-        recurrence_interval=data.recurrence_interval or "NONE"
+        recurrence_interval=data.recurrence_interval or "NONE",
     )
 
 
@@ -50,7 +65,7 @@ async def create_personal_bill(
 async def get_personal_bill_details(
     id: uuid.UUID,
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
 ):
     service = BillService(db)
     return await service.get_personal_bill(current_user.id, id)
@@ -61,7 +76,7 @@ async def update_personal_bill(
     id: uuid.UUID,
     data: UpcomingRadarUpdateRequest,
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
 ):
     service = BillService(db)
     # Confirm ownership
@@ -73,7 +88,7 @@ async def update_personal_bill(
         due_date=data.due_date,
         consumer_number=data.consumer_number,
         category=data.category,
-        recurrence_interval=data.recurrence_interval
+        recurrence_interval=data.recurrence_interval,
     )
     return await service._enrich_bill_response(updated)
 
@@ -82,7 +97,7 @@ async def update_personal_bill(
 async def delete_personal_bill(
     id: uuid.UUID,
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
 ):
     service = BillService(db)
     await service.get_personal_bill(current_user.id, id)
@@ -92,17 +107,48 @@ async def delete_personal_bill(
 @router.post("/{id}/pay", response_model=PaymentResponse)
 async def pay_personal_bill(
     id: uuid.UUID,
+    request: Request,
     idempotency_key: Optional[str] = Header(None, alias="Idempotency-Key"),
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
 ):
     if not idempotency_key:
         idempotency_key = f"key_{uuid.uuid4().hex}"
 
     service = PaymentService(db)
+    ip_addr = get_client_ip(request)
     return await service.pay_bill(
         bill_id=id,
         idempotency_key=idempotency_key,
         payer=current_user,
-        family_group_id=None
+        family_group_id=None,
+        ip_address=ip_addr,
+    )
+
+
+@router.post("/{id}/mark-paid", response_model=UpcomingRadarResponse)
+async def mark_personal_bill_paid(
+    id: uuid.UUID,
+    request: Request,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    service = BillService(db)
+    ip_addr = get_client_ip(request)
+    return await service.mark_personal_bill_paid(
+        user=current_user, bill_id=id, ip_address=ip_addr
+    )
+
+
+@router.post("/{id}/payment/cancel", response_model=PaymentResponse)
+async def cancel_personal_bill_payment(
+    id: uuid.UUID,
+    request: Request,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    service = PaymentService(db)
+    ip_addr = get_client_ip(request)
+    return await service.cancel_pending_payment(
+        bill_id=id, user=current_user, ip_address=ip_addr
     )

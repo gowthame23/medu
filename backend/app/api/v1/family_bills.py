@@ -1,10 +1,11 @@
 import uuid
 from typing import List, Tuple, Optional
-from fastapi import APIRouter, Depends, Header, status
+from fastapi import APIRouter, Depends, Header, Query, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.deps import require_family_member, require_family_admin
+from app.core.rate_limit import get_client_ip
 from app.models.user import User
 from app.models.family import FamilyMember
 from app.services.bill import BillService
@@ -28,19 +29,34 @@ router = APIRouter(prefix="/families/{id}", tags=["Family Bills & Payments"])
 @router.get("/bills", response_model=List[UpcomingRadarResponse])
 async def list_family_bills(
     id: uuid.UUID,
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
     auth_data: Tuple[User, FamilyMember] = Depends(require_family_member),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
 ):
     service = BillService(db)
-    return await service.get_family_bills(id)
+    return await service.get_family_bills(id, limit=limit, offset=offset)
 
 
-@router.post("/bills", response_model=UpcomingRadarResponse, status_code=status.HTTP_201_CREATED)
+@router.get("/bills/radar", response_model=List[UpcomingRadarResponse])
+async def get_family_radar(
+    id: uuid.UUID,
+    horizon_days: int = Query(7, ge=1, le=365),
+    auth_data: Tuple[User, FamilyMember] = Depends(require_family_member),
+    db: AsyncSession = Depends(get_db),
+):
+    service = BillService(db)
+    return await service.get_family_radar(id, horizon_days=horizon_days)
+
+
+@router.post(
+    "/bills", response_model=UpcomingRadarResponse, status_code=status.HTTP_201_CREATED
+)
 async def create_family_bill(
     id: uuid.UUID,
     data: UpcomingRadarCreateRequest,
     auth_data: Tuple[User, FamilyMember] = Depends(require_family_admin),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
 ):
     admin_user, _ = auth_data
     service = BillService(db)
@@ -52,7 +68,7 @@ async def create_family_bill(
         due_date=data.due_date,
         consumer_number=data.consumer_number,
         category=data.category or "utility",
-        recurrence_interval=data.recurrence_interval or "NONE"
+        recurrence_interval=data.recurrence_interval or "NONE",
     )
 
 
@@ -61,7 +77,7 @@ async def get_family_bill_details(
     id: uuid.UUID,
     bid: uuid.UUID,
     auth_data: Tuple[User, FamilyMember] = Depends(require_family_member),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
 ):
     service = BillService(db)
     return await service.get_family_bill(id, bid)
@@ -73,7 +89,7 @@ async def update_family_bill(
     bid: uuid.UUID,
     data: UpcomingRadarUpdateRequest,
     auth_data: Tuple[User, FamilyMember] = Depends(require_family_admin),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
 ):
     service = BillService(db)
     return await service.update_family_bill(
@@ -84,7 +100,7 @@ async def update_family_bill(
         due_date=data.due_date,
         consumer_number=data.consumer_number,
         category=data.category,
-        recurrence_interval=data.recurrence_interval
+        recurrence_interval=data.recurrence_interval,
     )
 
 
@@ -93,7 +109,7 @@ async def delete_family_bill(
     id: uuid.UUID,
     bid: uuid.UUID,
     auth_data: Tuple[User, FamilyMember] = Depends(require_family_admin),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
 ):
     service = BillService(db)
     await service.delete_family_bill(id, bid)
@@ -103,31 +119,70 @@ async def delete_family_bill(
 async def pay_family_bill(
     id: uuid.UUID,
     bid: uuid.UUID,
+    request: Request,
     idempotency_key: Optional[str] = Header(None, alias="Idempotency-Key"),
     auth_data: Tuple[User, FamilyMember] = Depends(require_family_member),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
 ):
     payer, _ = auth_data
     if not idempotency_key:
         idempotency_key = f"key_{uuid.uuid4().hex}"
 
     service = PaymentService(db)
+    ip_addr = get_client_ip(request)
     return await service.pay_bill(
         bill_id=bid,
         idempotency_key=idempotency_key,
         payer=payer,
-        family_group_id=id
+        family_group_id=id,
+        ip_address=ip_addr,
+    )
+
+
+@router.post("/bills/{bid}/mark-paid", response_model=UpcomingRadarResponse)
+async def mark_family_bill_paid(
+    id: uuid.UUID,
+    bid: uuid.UUID,
+    request: Request,
+    auth_data: Tuple[User, FamilyMember] = Depends(require_family_member),
+    db: AsyncSession = Depends(get_db),
+):
+    payer, _ = auth_data
+    service = BillService(db)
+    ip_addr = get_client_ip(request)
+    return await service.mark_family_bill_paid(
+        family_group_id=id, bill_id=bid, user=payer, ip_address=ip_addr
+    )
+
+
+@router.post("/bills/{bid}/payment/cancel", response_model=PaymentResponse)
+async def cancel_family_bill_payment(
+    id: uuid.UUID,
+    bid: uuid.UUID,
+    request: Request,
+    auth_data: Tuple[User, FamilyMember] = Depends(require_family_member),
+    db: AsyncSession = Depends(get_db),
+):
+    payer, _ = auth_data
+    service = PaymentService(db)
+    ip_addr = get_client_ip(request)
+    return await service.cancel_pending_payment(
+        bill_id=bid, user=payer, family_group_id=id, ip_address=ip_addr
     )
 
 
 @router.get("/payments", response_model=List[PaymentHistoryItemResponse])
 async def list_family_payments(
     id: uuid.UUID,
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
     auth_data: Tuple[User, FamilyMember] = Depends(require_family_member),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
 ):
     service = PaymentService(db)
-    rows = await service.payment_repo.get_family_payment_history(id)
+    rows = await service.payment_repo.get_family_payment_history(
+        id, limit=limit, offset=offset
+    )
     return [
         PaymentHistoryItemResponse(
             transaction_id=txn.id,
@@ -138,7 +193,7 @@ async def list_family_payments(
             payment_reference=txn.payment_reference,
             paid_by_display_name=txn.paid_by_display_name_snapshot,
             verified_timestamp=txn.verified_timestamp,
-            created_at=txn.created_at
+            created_at=txn.created_at,
         )
         for txn, title in rows
     ]
@@ -149,7 +204,7 @@ async def fetch_bbps_bill(
     id: uuid.UUID,
     data: MockBBPSFetchRequest,
     auth_data: Tuple[User, FamilyMember] = Depends(require_family_admin),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
 ):
     service = BillService(db)
     return await service.fetch_bbps_mock_bill(data.biller_id, data.consumer_number)

@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
@@ -19,12 +19,13 @@ async def get_me(current_user: User = Depends(get_current_user)):
 async def update_me(
     data: UserUpdateRequest,
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
 ):
     repo = UserRepository(db)
     updated = await repo.update_profile(
         user_id=current_user.id,
         display_name=data.display_name,
-        timezone=data.timezone
+        timezone=data.timezone,
     )
     return UserResponse.model_validate(updated)
+

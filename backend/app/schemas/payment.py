@@ -1,7 +1,6 @@
 import uuid
 from datetime import datetime
-from typing import Optional, List
-from pydantic import Field
+from typing import Optional
 
 from app.schemas.common import StrictBaseModel, Money
 

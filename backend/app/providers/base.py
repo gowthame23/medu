@@ -26,11 +26,19 @@ class FetchedBill(NamedTuple):
 
 class PaymentProvider(ABC):
     @abstractmethod
-    async def create_intent(self, amount: Decimal, reference_hint: str) -> PaymentIntent:
+    async def create_intent(
+        self, amount: Decimal, reference_hint: str
+    ) -> PaymentIntent:
         pass
 
     @abstractmethod
     async def verify(self, intent_id: str) -> PaymentResult:
+        pass
+
+    @abstractmethod
+    def verify_webhook_signature(
+        self, payload_bytes: bytes, signature: str, timestamp_str: str, secret: str
+    ) -> bool:
         pass
 
 

@@ -1,9 +1,26 @@
 import uuid
 from datetime import date, datetime
-from typing import Optional, List
+from typing import Optional
+from enum import Enum
 from pydantic import Field
 
 from app.schemas.common import StrictBaseModel, Money
+
+
+class BillCategory(str, Enum):
+    UTILITY = "utility"
+    HOUSING = "housing"
+    TELECOM = "telecom"
+    SUBSCRIPTION = "subscription"
+    OTHER = "other"
+
+
+class RecurrenceInterval(str, Enum):
+    NONE = "NONE"
+    WEEKLY = "WEEKLY"
+    MONTHLY = "MONTHLY"
+    QUARTERLY = "QUARTERLY"
+    YEARLY = "YEARLY"
 
 
 class UpcomingRadarCreateRequest(StrictBaseModel):
@@ -11,17 +28,17 @@ class UpcomingRadarCreateRequest(StrictBaseModel):
     amount: Money
     due_date: date
     consumer_number: Optional[str] = Field(None, max_length=100)
-    category: Optional[str] = "utility"
-    recurrence_interval: Optional[str] = "NONE"  # NONE, WEEKLY, MONTHLY, QUARTERLY, YEARLY
+    category: Optional[BillCategory] = BillCategory.UTILITY
+    recurrence_interval: Optional[RecurrenceInterval] = RecurrenceInterval.NONE
 
 
 class UpcomingRadarUpdateRequest(StrictBaseModel):
     title: Optional[str] = Field(None, min_length=1, max_length=100)
     amount: Optional[Money] = None
     due_date: Optional[date] = None
-    consumer_number: Optional[str] = None
-    category: Optional[str] = None
-    recurrence_interval: Optional[str] = None
+    consumer_number: Optional[str] = Field(None, max_length=100)
+    category: Optional[BillCategory] = None
+    recurrence_interval: Optional[RecurrenceInterval] = None
 
 
 class UpcomingRadarResponse(StrictBaseModel):
@@ -50,8 +67,8 @@ class UpcomingRadarDetailResponse(UpcomingRadarResponse):
 
 
 class MockBBPSFetchRequest(StrictBaseModel):
-    biller_id: str
-    consumer_number: str
+    biller_id: str = Field(min_length=1, max_length=50)
+    consumer_number: str = Field(min_length=1, max_length=100)
 
 
 class FetchedBillResponse(StrictBaseModel):

@@ -1,8 +1,9 @@
 import uuid
 from datetime import datetime, timezone
 from decimal import Decimal
-from typing import Optional, List, Dict, Any, Tuple
-from sqlalchemy import select, update
+from typing import Optional, List, Tuple
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.payment import PaymentTransaction, PaymentEvent
@@ -13,23 +14,23 @@ class PaymentRepository:
     def __init__(self, db: AsyncSession):
         self.db = db
 
-    async def get_active_transaction(self, bill_id: uuid.UUID) -> Optional[PaymentTransaction]:
+    async def get_active_transaction(
+        self, bill_id: uuid.UUID
+    ) -> Optional[PaymentTransaction]:
         """Finds any current PENDING or SUCCESS transaction for this bill."""
         query = select(PaymentTransaction).where(
             PaymentTransaction.bill_id == bill_id,
-            PaymentTransaction.status.in_(["PENDING", "SUCCESS"])
+            PaymentTransaction.status.in_(["PENDING", "SUCCESS"]),
         )
         result = await self.db.execute(query)
         return result.scalar_one_or_none()
 
     async def get_by_idempotency_key(
-        self,
-        bill_id: uuid.UUID,
-        idempotency_key: str
+        self, bill_id: uuid.UUID, idempotency_key: str
     ) -> Optional[PaymentTransaction]:
         query = select(PaymentTransaction).where(
             PaymentTransaction.bill_id == bill_id,
-            PaymentTransaction.idempotency_key == idempotency_key
+            PaymentTransaction.idempotency_key == idempotency_key,
         )
         result = await self.db.execute(query)
         return result.scalar_one_or_none()
@@ -42,7 +43,7 @@ class PaymentRepository:
         paid_by_user_id: uuid.UUID,
         paid_by_display_name: str,
         expires_at: datetime,
-        provider: str = "SANDBOX_UPI"
+        provider: str = "SANDBOX_UPI",
     ) -> PaymentTransaction:
         txn = PaymentTransaction(
             bill_id=bill_id,
@@ -52,7 +53,7 @@ class PaymentRepository:
             paid_by_user_id=paid_by_user_id,
             paid_by_display_name_snapshot=paid_by_display_name,
             provider=provider,
-            expires_at=expires_at
+            expires_at=expires_at,
         )
         self.db.add(txn)
         await self.db.flush()
@@ -61,12 +62,15 @@ class PaymentRepository:
             transaction_id=txn.id,
             from_status="NONE",
             to_status="PENDING",
-            detail={"action": "INITIATE_PAYMENT", "idempotency_key": idempotency_key}
+            detail={"action": "INITIATE_PAYMENT", "idempotency_key": idempotency_key},
         )
         self.db.add(event)
-        await self.db.commit()
-        await self.db.refresh(txn)
-        return txn
+        try:
+            await self.db.commit()
+            return txn
+        except (IntegrityError, OperationalError):
+            await self.db.rollback()
+            raise
 
     async def finalize_transaction(
         self,
@@ -74,10 +78,12 @@ class PaymentRepository:
         new_status: str,  # SUCCESS or FAILED
         payment_reference: Optional[str] = None,
         failure_reason: Optional[str] = None,
-        provider_intent_id: Optional[str] = None
+        provider_intent_id: Optional[str] = None,
     ) -> PaymentTransaction:
         now = datetime.now(timezone.utc)
-        query = select(PaymentTransaction).where(PaymentTransaction.id == transaction_id)
+        query = select(PaymentTransaction).where(
+            PaymentTransaction.id == transaction_id
+        )
         result = await self.db.execute(query)
         txn = result.scalar_one()
 
@@ -94,23 +100,35 @@ class PaymentRepository:
             transaction_id=txn.id,
             from_status=old_status,
             to_status=new_status,
-            detail={"payment_reference": payment_reference, "failure_reason": failure_reason}
+            detail={
+                "payment_reference": payment_reference,
+                "failure_reason": failure_reason,
+            },
         )
         self.db.add(event)
-        await self.db.commit()
-        await self.db.refresh(txn)
-        return txn
+        try:
+            await self.db.commit()
+            return txn
+        except (IntegrityError, OperationalError):
+            await self.db.rollback()
+            raise
 
-    async def get_family_payment_history(self, family_group_id: uuid.UUID) -> List[Tuple[PaymentTransaction, str]]:
+    async def get_family_payment_history(
+        self, family_group_id: uuid.UUID, limit: int = 50, offset: int = 0
+    ) -> List[Tuple[PaymentTransaction, str]]:
         """Returns list of (PaymentTransaction, bill_title) for family group."""
         query = (
             select(PaymentTransaction, UpcomingRadar.title)
             .join(UpcomingRadar, UpcomingRadar.id == PaymentTransaction.bill_id)
             .where(
                 UpcomingRadar.family_group_id == family_group_id,
-                PaymentTransaction.status == "SUCCESS"
+                PaymentTransaction.status == "SUCCESS",
             )
-            .order_by(PaymentTransaction.created_at.desc())
+            .order_by(
+                PaymentTransaction.created_at.desc(), PaymentTransaction.id.desc()
+            )
+            .limit(limit)
+            .offset(offset)
         )
         result = await self.db.execute(query)
-        return result.all()
+        return list(result.all())

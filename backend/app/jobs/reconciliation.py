@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from sqlalchemy import select, update
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.payment import PaymentTransaction, PaymentEvent
@@ -46,7 +46,10 @@ async def reconcile_stale_pending_payments(session: AsyncSession) -> int:
             transaction_id=txn.id,
             from_status="PENDING",
             to_status=txn.status,
-            detail={"reconciliation": "AUTOMATIC_APS_JOB", "reason": txn.failure_reason}
+            detail={
+                "reconciliation": "AUTOMATIC_APS_JOB",
+                "reason": txn.failure_reason,
+            },
         )
         session.add(event)
         reconciled_count += 1
