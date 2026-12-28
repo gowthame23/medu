@@ -1,0 +1,6 @@
+# Test-only packages for the backend test suite (CI installs this file).
+# Run on Python 3.12 (the deploy version): pip install -r backend/requirements-dev.txt
+-r requirements.txt
+pytest==9.1.1
+pytest-asyncio==1.5.0
+httpx==0.28.1
