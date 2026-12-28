@@ -1,198 +1,308 @@
-'use client';
+"use client";
 
-import React, { useState, useEffect } from 'react';
-import { X, Building, Plus } from 'lucide-react';
-import { calculateEMI } from '@/lib/amortization';
+import React, { useState } from "react";
+import { Loader2 } from "lucide-react";
+import { api, LateFeeType, LoanDirection } from "@/lib/api";
+import Sheet from "@/components/Sheet";
+import {
+  inputClass,
+  labelClass,
+  primaryButton,
+  errorBox,
+} from "@/components/formStyles";
 
 interface AddLoanModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSuccess: () => void;
-  userId?: string;
 }
 
-export default function AddLoanModal({ isOpen, onClose, onSuccess, userId }: AddLoanModalProps) {
-  const [loanName, setLoanName] = useState('');
-  const [principalAmount, setPrincipalAmount] = useState('');
-  const [interestRate, setInterestRate] = useState('');
-  const [tenureYears, setTenureYears] = useState('15');
-  const [startDate, setStartDate] = useState('');
-  const [isSubmitting, setIsSubmitting] = useState(false);
+const today = () => new Date().toISOString().split("T")[0];
 
-  useEffect(() => {
-    setStartDate(new Date().toISOString().split('T')[0]);
-  }, []);
+/** "1500" or "1500.5" -> "1500.00" / "1500.50"; throws on anything else. */
+function toMoney(value: string, label: string, allowZero = false): string {
+  const clean = value.trim();
+  if (!/^\d+(\.\d{1,2})?$/.test(clean)) {
+    throw new Error(`${label} must be a number with up to 2 decimal places`);
+  }
+  const [whole, frac = ""] = clean.split(".");
+  const money = `${whole}.${frac.padEnd(2, "0")}`;
+  if (!allowZero && Number(money) <= 0) {
+    throw new Error(`${label} must be greater than zero`);
+  }
+  return money;
+}
+
+export default function AddLoanModal({
+  isOpen,
+  onClose,
+  onSuccess,
+}: AddLoanModalProps) {
+  const [direction, setDirection] = useState<LoanDirection>("BORROWED");
+  const [loanName, setLoanName] = useState("");
+  const [principalAmount, setPrincipalAmount] = useState("");
+  const [startDate, setStartDate] = useState(today);
+  // Borrowed
+  const [interestRate, setInterestRate] = useState("");
+  const [tenureYears, setTenureYears] = useState("15");
+  // LENT
+  const [counterpartyName, setCounterpartyName] = useState("");
+  const [dueDate, setDueDate] = useState("");
+  const [lateFeeType, setLateFeeType] = useState<LateFeeType>("NONE");
+  const [lateFeeAmount, setLateFeeAmount] = useState("");
+
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   if (!isOpen) return null;
 
-  const tenureMonths = Math.max(1, (parseFloat(tenureYears) || 0) * 12);
-  const estimatedEMI =
-    principalAmount && interestRate && tenureMonths
-      ? calculateEMI(parseFloat(principalAmount), parseFloat(interestRate), tenureMonths)
-      : 0;
+  const isLent = direction === "LENT";
+
+  const resetForm = () => {
+    setLoanName("");
+    setPrincipalAmount("");
+    setInterestRate("");
+    setCounterpartyName("");
+    setDueDate("");
+    setLateFeeType("NONE");
+    setLateFeeAmount("");
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!loanName.trim() || !principalAmount || !interestRate || !tenureYears) return;
-
+    setError(null);
     setIsSubmitting(true);
-    try {
-      const res = await fetch('/api/liabilities', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          userId,
-          loanName: loanName.trim(),
-          principalAmount: parseFloat(principalAmount),
-          interestRate: parseFloat(interestRate),
-          tenureMonths,
-          startDate: new Date(startDate).toISOString(),
-          monthlyEMI: estimatedEMI,
-        }),
-      });
 
-      if (res.ok) {
-        onSuccess();
-        onClose();
-        setLoanName('');
-        setPrincipalAmount('');
-        setInterestRate('');
+    try {
+      if (!loanName.trim()) throw new Error("Please give the loan a title");
+      const principal = toMoney(principalAmount, "Amount");
+
+      if (isLent) {
+        if (!counterpartyName.trim()) {
+          throw new Error("Who did you lend the money to?");
+        }
+        if (!dueDate) throw new Error("Please set the promised return date");
+        if (dueDate < startDate) {
+          throw new Error(
+            "The return date cannot be before the date you lent it",
+          );
+        }
+        const fee =
+          lateFeeType === "NONE" ? "0.00" : toMoney(lateFeeAmount, "Late fee");
+
+        await api.loans.create({
+          direction: "LENT",
+          loan_name: loanName.trim(),
+          principal_amount: principal,
+          start_date: startDate,
+          counterparty_name: counterpartyName.trim(),
+          due_date: dueDate,
+          late_fee_type: lateFeeType,
+          late_fee_amount: fee,
+        });
+      } else {
+        const rate = toMoney(interestRate, "Interest rate", true);
+        if (Number(rate) > 50) {
+          throw new Error("Interest rate must be between 0% and 50%");
+        }
+
+        const cleanYears = tenureYears.trim();
+        if (!/^\d+(\.\d+)?$/.test(cleanYears)) {
+          throw new Error("Tenure years must be a positive number");
+        }
+        const [whole, frac] = cleanYears.split(".");
+        const tenureMonths =
+          parseInt(whole, 10) * 12 +
+          (frac ? Math.round(Number(`0.${frac}`) * 12) : 0);
+        if (tenureMonths <= 0 || tenureMonths > 600) {
+          throw new Error(
+            "Tenure must be between 1 month and 50 years (600 months)",
+          );
+        }
+
+        await api.loans.create({
+          direction: "BORROWED",
+          loan_name: loanName.trim(),
+          principal_amount: principal,
+          interest_rate: rate,
+          tenure_months: tenureMonths,
+          start_date: startDate,
+        });
       }
-    } catch (err) {
-      console.error('Error adding loan:', err);
+
+      onSuccess();
+      onClose();
+      resetForm();
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Failed to record loan.");
     } finally {
       setIsSubmitting(false);
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-900/40 backdrop-blur-xs">
-      <div className="relative w-full max-w-md bg-white rounded-3xl shadow-xl border border-stone-200/80 overflow-hidden">
-        <div className="px-6 pt-6 pb-4 border-b border-stone-100 flex items-center justify-between bg-stone-50/50">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-stone-200 text-stone-700 flex items-center justify-center">
-              <Building className="w-5 h-5" />
-            </div>
-            <div>
-              <h2 className="text-base font-semibold text-stone-900">Add Loan to Vault</h2>
-              <p className="text-xs text-stone-500">Track amortization and test prepayment savings</p>
-            </div>
-          </div>
+    <Sheet title={isLent ? "Money I lent" : "Add loan"} onClose={onClose}>
+      <div className="grid grid-cols-2 p-1 bg-emerald-50 rounded-xl text-sm">
+        {(["BORROWED", "LENT"] as const).map((d) => (
           <button
-            onClick={onClose}
-            className="p-1 rounded-full text-stone-400 hover:text-stone-700 hover:bg-stone-100"
+            key={d}
+            type="button"
+            onClick={() => {
+              setDirection(d);
+              setError(null);
+            }}
+            className={`py-2 rounded-lg font-medium transition ${
+              direction === d
+                ? "bg-white text-emerald-700 shadow-sm"
+                : "text-gray-500 hover:text-gray-800"
+            }`}
           >
-            <X className="w-5 h-5" />
+            {d === "BORROWED" ? "I borrowed (I owe)" : "I lent (owed to me)"}
           </button>
-        </div>
+        ))}
+      </div>
 
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
-          <div>
-            <label className="block text-xs font-semibold text-stone-700 mb-1">
-              Loan Name & Bank
-            </label>
+      {error && <div className={errorBox}>{error}</div>}
+
+      <form onSubmit={handleSubmit} className="space-y-3">
+        <label className={labelClass}>
+          {isLent ? "What for" : "Loan name"}
+          <input
+            type="text"
+            required
+            maxLength={100}
+            value={loanName}
+            onChange={(e) => setLoanName(e.target.value)}
+            placeholder={isLent ? "Bike repair" : "Home loan"}
+            className={inputClass}
+          />
+        </label>
+
+        {isLent && (
+          <label className={labelClass}>
+            Lent to
             <input
               type="text"
               required
-              placeholder="e.g. Home Loan (SBI) or Car Loan (HDFC)"
-              value={loanName}
-              onChange={e => setLoanName(e.target.value)}
-              className="w-full px-3.5 py-2 text-xs rounded-xl border border-stone-200 focus:outline-none focus:ring-1 focus:ring-emerald-700"
+              maxLength={100}
+              value={counterpartyName}
+              onChange={(e) => setCounterpartyName(e.target.value)}
+              placeholder="Rahul"
+              className={inputClass}
             />
-          </div>
+          </label>
+        )}
 
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-semibold text-stone-700 mb-1">
-                Principal Amount (₹)
-              </label>
-              <input
-                type="number"
-                required
-                min="1000"
-                step="any"
-                placeholder="₹30,00,000"
-                value={principalAmount}
-                onChange={e => setPrincipalAmount(e.target.value)}
-                className="w-full px-3.5 py-2 text-xs rounded-xl border border-stone-200 focus:outline-none focus:ring-1 focus:ring-emerald-700"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-stone-700 mb-1">
-                Annual Interest Rate (%)
-              </label>
-              <input
-                type="number"
-                required
-                min="0.1"
-                max="50"
-                step="0.01"
-                placeholder="8.5"
-                value={interestRate}
-                onChange={e => setInterestRate(e.target.value)}
-                className="w-full px-3.5 py-2 text-xs rounded-xl border border-stone-200 focus:outline-none focus:ring-1 focus:ring-emerald-700"
-              />
-            </div>
-          </div>
+        <div className="grid grid-cols-2 gap-3">
+          <label className={labelClass}>
+            {isLent ? "Amount (₹)" : "Amount left (₹)"}
+            <input
+              type="number"
+              step="0.01"
+              min="1"
+              required
+              value={principalAmount}
+              onChange={(e) => setPrincipalAmount(e.target.value)}
+              placeholder={isLent ? "10000" : "4300000"}
+              className={inputClass}
+            />
+          </label>
+          <label className={labelClass}>
+            {isLent ? "Date lent" : "Start date"}
+            <input
+              type="date"
+              required
+              value={startDate}
+              onChange={(e) => setStartDate(e.target.value)}
+              className={inputClass}
+            />
+          </label>
+        </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-semibold text-stone-700 mb-1">
-                Tenure (Years)
-              </label>
-              <input
-                type="number"
-                required
-                min="0.5"
-                max="40"
-                step="0.5"
-                value={tenureYears}
-                onChange={e => setTenureYears(e.target.value)}
-                className="w-full px-3.5 py-2 text-xs rounded-xl border border-stone-200 focus:outline-none focus:ring-1 focus:ring-emerald-700"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-stone-700 mb-1">
-                Start Date
-              </label>
+        {isLent ? (
+          <>
+            <label className={labelClass}>
+              Pay back by
               <input
                 type="date"
                 required
-                value={startDate}
-                onChange={e => setStartDate(e.target.value)}
-                className="w-full px-3.5 py-2 text-xs rounded-xl border border-stone-200 focus:outline-none focus:ring-1 focus:ring-emerald-700"
+                min={startDate}
+                value={dueDate}
+                onChange={(e) => setDueDate(e.target.value)}
+                className={inputClass}
               />
-            </div>
-          </div>
+            </label>
 
-          {estimatedEMI > 0 && (
-            <div className="p-3 bg-stone-50 rounded-xl border border-stone-200 text-xs flex items-center justify-between">
-              <span className="text-stone-500">Calculated Monthly EMI:</span>
-              <span className="font-bold text-stone-900">
-                ₹{estimatedEMI.toLocaleString('en-IN')}/mo
-              </span>
+            <div className="grid grid-cols-2 gap-3">
+              <label className={labelClass}>
+                Late fee
+                <select
+                  value={lateFeeType}
+                  onChange={(e) =>
+                    setLateFeeType(e.target.value as LateFeeType)
+                  }
+                  className={inputClass}
+                >
+                  <option value="NONE">None</option>
+                  <option value="PER_DAY">Per day</option>
+                  <option value="PER_MONTH">Per month</option>
+                </select>
+              </label>
+              {lateFeeType !== "NONE" && (
+                <label className={labelClass}>
+                  Fee (₹)
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="1"
+                    required
+                    value={lateFeeAmount}
+                    onChange={(e) => setLateFeeAmount(e.target.value)}
+                    placeholder={lateFeeType === "PER_DAY" ? "100" : "500"}
+                    className={inputClass}
+                  />
+                </label>
+              )}
             </div>
-          )}
-
-          <div className="pt-2 flex items-center justify-end gap-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2 text-xs rounded-xl text-stone-600 hover:bg-stone-100 transition-colors"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={isSubmitting}
-              className="px-5 py-2.5 text-xs font-medium rounded-xl bg-stone-900 text-white hover:bg-stone-800 transition-all flex items-center gap-1.5 shadow-xs"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>{isSubmitting ? 'Saving...' : 'Add Loan Safely'}</span>
-            </button>
+          </>
+        ) : (
+          <div className="grid grid-cols-2 gap-3">
+            <label className={labelClass}>
+              Interest (% a year)
+              <input
+                type="number"
+                step="0.01"
+                min="0"
+                max="50"
+                required
+                value={interestRate}
+                onChange={(e) => setInterestRate(e.target.value)}
+                placeholder="8.5"
+                className={inputClass}
+              />
+            </label>
+            <label className={labelClass}>
+              Years left
+              <input
+                type="number"
+                step="0.5"
+                min="0.5"
+                max="50"
+                required
+                value={tenureYears}
+                onChange={(e) => setTenureYears(e.target.value)}
+                placeholder="15"
+                className={inputClass}
+              />
+            </label>
           </div>
-        </form>
-      </div>
-    </div>
+        )}
+
+        <button type="submit" disabled={isSubmitting} className={primaryButton}>
+          {isSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
+          Save
+        </button>
+      </form>
+    </Sheet>
   );
 }

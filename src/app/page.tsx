@@ -1,265 +1,310 @@
-'use client';
+"use client";
 
-import React, { useState, useEffect } from 'react';
-import MobileHeader from '@/components/MobileHeader';
-import MobileNavBar from '@/components/MobileNavBar';
-import DashboardView from '@/components/DashboardView';
-import LiabilitiesVaultView from '@/components/LiabilitiesVaultView';
-import NightlyCheckInModal from '@/components/NightlyCheckInModal';
-import AddRadarModal from '@/components/AddRadarModal';
-import AddLoanModal from '@/components/AddLoanModal';
-import UPIIntentModal from '@/components/UPIIntentModal';
-import AutoDiscoverModal from '@/components/AutoDiscoverModal';
-import { UpcomingRadarRecord, DailyLogRecord, LiabilityRecord, CURRENT_USER, PARTNER_USER, DEFAULT_FAMILY_GROUP } from '@/lib/dataStore';
+import React, { useState, useEffect, useCallback } from "react";
+import { useRouter } from "next/navigation";
+import { useAuth } from "@/context/AuthContext";
+import MobileHeader from "@/components/MobileHeader";
+import MobileNavBar from "@/components/MobileNavBar";
+import DashboardView from "@/components/DashboardView";
+import LiabilitiesVaultView from "@/components/LiabilitiesVaultView";
+import AddRadarModal from "@/components/AddRadarModal";
+import AddLoanModal from "@/components/AddLoanModal";
+import UPIIntentModal from "@/components/UPIIntentModal";
+import VerificationBanner from "@/components/VerificationBanner";
+import OverdueBanner from "@/components/OverdueBanner";
+import FamilyPanel from "@/components/FamilyPanel";
+import { api, BillRadarItem, LoanItem, FamilyGroup } from "@/lib/api";
+import { Loader2 } from "lucide-react";
+
+const INVITE_KEY = "mend_pending_invite";
+
+/** An invite link is /?invite=<token>. Keep the token across the login redirect. */
+function takeInviteFromUrl() {
+  if (typeof window === "undefined") return;
+  const url = new URL(window.location.href);
+  const token = url.searchParams.get("invite");
+  if (token) {
+    sessionStorage.setItem(INVITE_KEY, token);
+    url.searchParams.delete("invite");
+    window.history.replaceState(null, "", url.pathname + url.search);
+  }
+}
 
 export default function Home() {
-  // Dual-Account Mode: 'individual' (Private Space) vs 'family' (Shared Household Hub)
-  const [currentMode, setCurrentMode] = useState<'individual' | 'family'>('individual');
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'vault'>('dashboard');
-  const [activeUser, setActiveUser] = useState<'gowtham' | 'priya'>('gowtham');
+  const router = useRouter();
+  const { user, loading, logout, refreshUser } = useAuth();
 
-  // Dashboard Data State
-  const [streak, setStreak] = useState<number>(14);
-  const [isTodayLogged, setIsTodayLogged] = useState<boolean>(false);
-  const [todayCheckIn, setTodayCheckIn] = useState<DailyLogRecord | null>(null);
-  const [tomorrowRadars, setTomorrowRadars] = useState<UpcomingRadarRecord[]>([]);
-  const [allRadars, setAllRadars] = useState<UpcomingRadarRecord[]>([]);
-  const [recentLogs, setRecentLogs] = useState<DailyLogRecord[]>([]);
-  const [loans, setLoans] = useState<LiabilityRecord[]>([]);
-  const [vaultSummary, setVaultSummary] = useState<{
-    activeLoansCount: number;
-    totalDailyDebtCost: number;
-  }>({ activeLoansCount: 0, totalDailyDebtCost: 0 });
+  // "individual" shows my own bills and loans; "family" shows shared bills.
+  const [currentMode, setCurrentMode] = useState<"individual" | "family">(
+    "individual",
+  );
+  const [activeTab, setActiveTab] = useState<"dashboard" | "vault">(
+    "dashboard",
+  );
 
-  // Modals & 1-Tap UPI Intent State
-  const [isCheckInOpen, setIsCheckInOpen] = useState<boolean>(false);
+  const [familyGroups, setFamilyGroups] = useState<FamilyGroup[]>([]);
+  const [activeFamilyId, setActiveFamilyId] = useState<string | null>(null);
+  const activeFamily =
+    familyGroups.find((g) => g.id === activeFamilyId) ||
+    familyGroups[0] ||
+    null;
+  const [inviteMessage, setInviteMessage] = useState<{
+    text: string;
+    ok: boolean;
+  } | null>(null);
+
+  const [upcomingBills, setUpcomingBills] = useState<BillRadarItem[]>([]);
+  const [allBills, setAllBills] = useState<BillRadarItem[]>([]);
+  const [loans, setLoans] = useState<LoanItem[]>([]);
+
   const [isAddRadarOpen, setIsAddRadarOpen] = useState<boolean>(false);
   const [isAddLoanOpen, setIsAddLoanOpen] = useState<boolean>(false);
-  const [isAutoDiscoverOpen, setIsAutoDiscoverOpen] = useState<boolean>(false);
-  const [selectedUPIBill, setSelectedUPIBill] = useState<UpcomingRadarRecord | null>(null);
-  const [isUPIModalOpen, setIsUPIModalOpen] = useState<boolean>(false);
-  const [isAutoSyncing, setIsAutoSyncing] = useState<boolean>(false);
-  const [syncMessage, setSyncMessage] = useState<string | null>(null);
+  const [selectedUPIBill, setSelectedUPIBill] = useState<BillRadarItem | null>(
+    null,
+  );
+  const [refreshTrigger, setRefreshTrigger] = useState<number>(0);
 
-  const activeUserProfile = activeUser === 'gowtham' ? CURRENT_USER : PARTNER_USER;
+  // Called when switching Me/Family or family: drop the old view's bills at once,
+  // so they never show under the other view's heading while the new ones load.
+  const clearBills = () => {
+    setUpcomingBills([]);
+    setAllBills([]);
+  };
 
-  // Load Dashboard Data respecting strict dual-account privacy boundary
-  const refreshDashboard = async () => {
-    try {
-      const [dashRes, radarRes, loanRes] = await Promise.all([
-        fetch(`/api/dashboard?mode=${currentMode}&userId=${activeUserProfile.id}`),
-        fetch(`/api/radar?mode=${currentMode}&userId=${activeUserProfile.id}`),
-        // Only query loans in individual mode to ensure zero debt leakage!
-        currentMode === 'individual'
-          ? fetch(`/api/liabilities?userId=${activeUserProfile.id}`)
-          : Promise.resolve({ ok: false, json: () => Promise.resolve([]) } as any),
-      ]);
+  const refreshDashboard = useCallback(() => {
+    setRefreshTrigger((prev) => prev + 1);
+  }, []);
 
-      if (dashRes.ok) {
-        const dashData = await dashRes.json();
-        setStreak(dashData.streak || 14);
-        setIsTodayLogged(dashData.isTodayLogged || false);
-        setTodayCheckIn(dashData.todayCheckIn || null);
-        setTomorrowRadars(dashData.tomorrowRadars || []);
-        setAllRadars(dashData.allRadars || []);
-        setRecentLogs(dashData.recentLogs || []);
-        if (dashData.vaultOverview) {
-          setVaultSummary(dashData.vaultOverview);
+  useEffect(() => {
+    takeInviteFromUrl();
+  }, []);
+
+  useEffect(() => {
+    if (!loading && !user) {
+      router.push("/login");
+    }
+  }, [loading, user, router]);
+
+  // Accept a pending invite first, then load families. A new user with no
+  // family and no invite gets an empty household of their own.
+  useEffect(() => {
+    if (!user) return;
+    let isMounted = true;
+
+    async function loadFamilies() {
+      let joinedId: string | null = null;
+      const token = sessionStorage.getItem(INVITE_KEY);
+      if (token) {
+        sessionStorage.removeItem(INVITE_KEY);
+        try {
+          const joined = await api.families.acceptInvite(token);
+          joinedId = joined.id;
+          if (isMounted)
+            setInviteMessage({
+              text: `You joined ${joined.group_name}`,
+              ok: true,
+            });
+        } catch (err) {
+          if (isMounted)
+            setInviteMessage({
+              text:
+                err instanceof Error
+                  ? err.message
+                  : "This invite did not work.",
+              ok: false,
+            });
         }
       }
 
-      if (radarRes.ok) {
-        const radarData = await radarRes.json();
-        setAllRadars(radarData.all || []);
+      try {
+        let groups = await api.families.list();
+        if (groups.length === 0) {
+          groups = [
+            await api.families.create(`${user?.display_name || "My"}'s family`),
+          ];
+        }
+        if (!isMounted) return;
+        setFamilyGroups(groups);
+        if (joinedId) {
+          setActiveFamilyId(joinedId);
+          setCurrentMode("family");
+          setActiveTab("dashboard");
+        }
+      } catch {
+        if (isMounted) setFamilyGroups([]);
       }
-
-      if (loanRes && loanRes.ok) {
-        const loanData = await loanRes.json();
-        setLoans(loanData.loans || []);
-      } else {
-        // Enforce empty loans in family mode
-        setLoans([]);
-      }
-    } catch (err) {
-      console.error('Failed to load dashboard data:', err);
     }
-  };
 
-  useEffect(() => {
-    refreshDashboard();
-
-    // Auto-sync every 8 seconds + on window focus
-    const interval = setInterval(refreshDashboard, 8000);
-    window.addEventListener('focus', refreshDashboard);
+    loadFamilies();
 
     return () => {
-      clearInterval(interval);
-      window.removeEventListener('focus', refreshDashboard);
+      isMounted = false;
     };
-  }, [currentMode, activeUser]);
+  }, [user]);
 
-  // Mode Switching
-  const handleSwitchMode = (mode: 'individual' | 'family') => {
-    setCurrentMode(mode);
-    // If switching to family mode, return to dashboard tab since vault is strictly individual
-    if (mode === 'family') {
-      setActiveTab('dashboard');
-    }
-  };
+  // Personal and family data are loaded separately; loans are never loaded in family mode.
+  useEffect(() => {
+    if (!user) return;
+    let isMounted = true;
 
-  // Attempting to access vault in family mode
-  const handleAttemptVaultInFamilyMode = () => {
-    alert(
-      '🛡️ Strict Privacy Policy: Personal loans, mortgages, and debts are private individual spaces. Family views cannot access personal liabilities. Switching to My Private Space.'
-    );
-    setCurrentMode('individual');
-    setActiveTab('vault');
-  };
-
-  // 1-Tap UPI Intent Trigger
-  const handleOpenUPIIntent = (bill: UpcomingRadarRecord) => {
-    setSelectedUPIBill(bill);
-    setIsUPIModalOpen(true);
-  };
-
-  // Quick Toggle Paid
-  const handleToggleRadarPaid = async (id: string) => {
-    try {
-      await fetch(`/api/radar/${id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ paidBy: activeUserProfile.name }),
-      });
-      refreshDashboard();
-    } catch (err) {
-      console.error('Failed to toggle bill:', err);
-      refreshDashboard();
-    }
-  };
-
-  // Auto-Sync External Bills
-  const handleAutoSyncBills = async () => {
-    setIsAutoSyncing(true);
-    setSyncMessage(null);
-    try {
-      const res = await fetch('/api/radar/auto-sync', { method: 'POST' });
-      if (res.ok) {
-        const data = await res.json();
-        setSyncMessage(data.message);
-        refreshDashboard();
-        setTimeout(() => setSyncMessage(null), 5000);
+    async function loadData() {
+      try {
+        if (currentMode === "individual") {
+          const [soon, all, loanData] = await Promise.all([
+            api.bills.getRadar(7),
+            api.bills.listPersonal(),
+            api.loans.list(),
+          ]);
+          if (isMounted) {
+            setUpcomingBills(soon);
+            setAllBills(all);
+            setLoans(loanData);
+          }
+        } else {
+          if (isMounted) setLoans([]);
+          if (activeFamily) {
+            const [soon, all] = await Promise.all([
+              api.families.getRadar(activeFamily.id, 7),
+              api.families.listBills(activeFamily.id),
+            ]);
+            if (isMounted) {
+              setUpcomingBills(soon);
+              setAllBills(all);
+            }
+          } else if (isMounted) {
+            setUpcomingBills([]);
+            setAllBills([]);
+          }
+        }
+      } catch (err) {
+        console.error("Dashboard refresh error:", err);
       }
-    } catch (err) {
-      console.error('Auto-sync error:', err);
-    } finally {
-      setIsAutoSyncing(false);
     }
-  };
 
-  const unpaidTomorrowCount = tomorrowRadars.filter(r => !r.isPaid).length;
+    loadData();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [user, currentMode, activeFamily, refreshTrigger]);
+
+  if (loading || !user) {
+    return (
+      <div className="flex-1 flex items-center justify-center min-h-screen">
+        <Loader2 className="w-6 h-6 animate-spin text-emerald-600" />
+      </div>
+    );
+  }
+
+  const unpaidCount = upcomingBills.filter((b) => !b.is_paid).length;
 
   return (
-    <div className="min-h-screen flex flex-col justify-between">
-      {/* Top Mobile Bar with Mode & User Switcher */}
+    <div className="flex-1 flex flex-col min-h-screen bg-white relative pb-16">
       <MobileHeader
         currentMode={currentMode}
-        onSwitchMode={handleSwitchMode}
-        streak={streak}
-        userName={activeUserProfile.name.split(' ')[0]}
-        familyGroupName={DEFAULT_FAMILY_GROUP.groupName}
-        onOpenAutoDiscover={() => setIsAutoDiscoverOpen(true)}
-        activeUser={activeUser}
-        onSwitchUser={setActiveUser}
+        onSwitchMode={(mode) => {
+          if (mode !== currentMode) clearBills();
+          setCurrentMode(mode);
+          if (mode === "family") setActiveTab("dashboard");
+        }}
+        user={user}
+        onLogout={logout}
       />
 
-      {/* Main Screen View */}
+      <VerificationBanner user={user} onRefreshUser={refreshUser} />
+      <OverdueBanner refreshTrigger={refreshTrigger} />
+
+      {inviteMessage && (
+        <div
+          className={`mx-4 mt-3 px-3 py-2 rounded-xl text-sm flex justify-between ${
+            inviteMessage.ok
+              ? "bg-emerald-50 text-emerald-800"
+              : "bg-rose-50 text-rose-700"
+          }`}
+        >
+          <span>{inviteMessage.text}</span>
+          <button onClick={() => setInviteMessage(null)} aria-label="Dismiss">
+            ×
+          </button>
+        </div>
+      )}
+
+      {currentMode === "family" && familyGroups.length > 1 && (
+        <div className="mx-4 mt-4">
+          <select
+            aria-label="Choose family"
+            value={activeFamily?.id}
+            onChange={(e) => {
+              clearBills();
+              setActiveFamilyId(e.target.value);
+            }}
+            className="w-full px-3 py-2 border border-gray-200 rounded-xl text-sm bg-white"
+          >
+            {familyGroups.map((g) => (
+              <option key={g.id} value={g.id}>
+                {g.group_name}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+
+      {currentMode === "family" && activeFamily && (
+        <FamilyPanel family={activeFamily} />
+      )}
+
       <main className="flex-1">
-        {activeTab === 'dashboard' ? (
+        {activeTab === "dashboard" || currentMode === "family" ? (
           <DashboardView
             currentMode={currentMode}
-            streak={streak}
-            isTodayLogged={isTodayLogged}
-            todayCheckIn={todayCheckIn}
-            tomorrowRadars={tomorrowRadars}
-            allRadars={allRadars}
-            recentLogs={recentLogs}
-            onOpenCheckIn={() => setIsCheckInOpen(true)}
+            upcomingBills={upcomingBills}
+            allBills={allBills}
             onOpenAddRadar={() => setIsAddRadarOpen(true)}
-            onOpenUPIIntentModal={handleOpenUPIIntent}
-            onToggleRadarPaid={handleToggleRadarPaid}
-            onAutoSyncBills={handleAutoSyncBills}
-            onOpenAutoDiscover={() => setIsAutoDiscoverOpen(true)}
-            isAutoSyncing={isAutoSyncing}
-            syncMessage={syncMessage}
-            onNavigateToVault={() => setActiveTab('vault')}
-            activeUserName={activeUserProfile.name.split(' ')[0]}
-            vaultSummary={vaultSummary}
+            onOpenUPIIntentModal={(bill) => setSelectedUPIBill(bill)}
+            onRefreshDashboard={refreshDashboard}
+            familyId={activeFamily?.id}
           />
         ) : (
           <LiabilitiesVaultView
             loans={loans}
             onOpenAddLoan={() => setIsAddLoanOpen(true)}
             onRefreshLoans={refreshDashboard}
-            userName={activeUserProfile.name.split(' ')[0]}
           />
         )}
       </main>
 
-      {/* Bottom Navigation Bar */}
       <MobileNavBar
         currentMode={currentMode}
         activeTab={activeTab}
         setActiveTab={setActiveTab}
-        onOpenCheckIn={() => setIsCheckInOpen(true)}
-        unpaidTomorrowCount={unpaidTomorrowCount}
-        isTodayLogged={isTodayLogged}
-        onAttemptVaultInFamilyMode={handleAttemptVaultInFamilyMode}
+        unpaidCount={unpaidCount}
       />
 
-      {/* 1-Tap UPI Intent Modal (Direct Deep Link to Google Pay / PhonePe with auto-reconcile) */}
-      <UPIIntentModal
-        bill={selectedUPIBill}
-        isOpen={isUPIModalOpen}
-        onClose={() => {
-          setIsUPIModalOpen(false);
-          setSelectedUPIBill(null);
-        }}
-        onPaymentReconciled={refreshDashboard}
-        currentUserName={activeUserProfile.name}
-        currentUserId={activeUserProfile.id}
-      />
-
-      {/* 30-Second Nightly Check-In Bottom Sheet */}
-      <NightlyCheckInModal
-        isOpen={isCheckInOpen}
-        onClose={() => setIsCheckInOpen(false)}
-        onSuccess={refreshDashboard}
-        userId={activeUserProfile.id}
-        userName={activeUserProfile.name.split(' ')[0]}
-      />
-
-      {/* Add Radar Bill Modal */}
       <AddRadarModal
         isOpen={isAddRadarOpen}
         onClose={() => setIsAddRadarOpen(false)}
         onSuccess={refreshDashboard}
-        userId={activeUserProfile.id}
+        currentMode={currentMode}
+        familyId={activeFamily?.id}
       />
 
-      {/* Add Personal Loan Modal */}
       <AddLoanModal
         isOpen={isAddLoanOpen}
         onClose={() => setIsAddLoanOpen(false)}
         onSuccess={refreshDashboard}
-        userId={activeUserProfile.id}
       />
 
-      {/* Auto-Discover Household (Phone & Email Integration) */}
-      <AutoDiscoverModal
-        isOpen={isAutoDiscoverOpen}
-        onClose={() => setIsAutoDiscoverOpen(false)}
-        onSuccess={refreshDashboard}
-      />
+      {selectedUPIBill && (
+        <UPIIntentModal
+          key={selectedUPIBill.id}
+          bill={selectedUPIBill}
+          isOpen
+          onClose={() => setSelectedUPIBill(null)}
+          onPaymentReconciled={refreshDashboard}
+          currentMode={currentMode}
+          familyId={activeFamily?.id}
+        />
+      )}
     </div>
   );
 }
