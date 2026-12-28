@@ -1,0 +1,15 @@
+# Build context for backend/Dockerfile.
+# Keep local databases, virtual environments and secrets out of the image.
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.db
+*.db-journal
+*.sqlite
+.env
+.env.*
+!.env.example
+logs/
+*.log
