@@ -1,0 +1,34 @@
+# Render blueprint for the Mend public demo API.
+# The website runs on Vercel and forwards /api/v1/* here; the database is on Neon.
+# See DEPLOY.md for the full steps.
+services:
+  - type: web
+    name: mend-api
+    runtime: docker
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: APP_ENV
+        value: demo
+      - key: DEBUG
+        value: "false"
+      - key: DATABASE_URL
+        sync: false # paste the Neon connection string
+      - key: CORS_ORIGINS
+        sync: false # e.g. ["https://your-app.vercel.app"]
+      - key: SECRET_KEY
+        generateValue: true
+      - key: WEBHOOK_SECRET
+        generateValue: true
+      - key: ENABLE_SANDBOX_PAYMENTS
+        value: "true"
+      - key: REQUIRE_EMAIL_VERIFICATION_FOR_PAYMENTS
+        value: "false"
+      # Requests arrive through Vercel and then Render's load balancer; take the
+      # client address from X-Forwarded-For accordingly (rate limits, audit logs).
+      - key: FORWARDED_TRUSTED_HOPS
+        value: "2"
+      - key: DEMO_LOCKED_EMAILS
+        value: '["demo.parent@example.com","demo.partner@example.com"]'

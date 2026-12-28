@@ -1,0 +1,22 @@
+# Build context for Dockerfile.frontend (context: the mend/ folder).
+# Without this file, a local Windows node_modules/ and .next/ would be copied
+# over the Linux ones installed inside the image.
+node_modules/
+.next/
+out/
+coverage/
+test-results/
+playwright-report/
+*.tsbuildinfo
+
+# Not needed by the Next.js frontend (the backend has its own image)
+backend/
+
+# Local secrets and tooling
+.env
+.env.*
+!.env.example
+.git/
+.gitignore
+.vscode/
+.idea/
