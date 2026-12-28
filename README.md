@@ -85,16 +85,19 @@ On a laptop, emails are printed in the terminal. In production the app refuses t
 
 ```powershell
 python -m pytest backend/tests -q
+npm run build        # npm test and the browser test both need the built app
 npm test
 npm run test:e2e
 ```
+
+GitHub Actions runs the backend tests on PostgreSQL 16 and builds, lints and type-checks the frontend on every push.
 
 Last run: 120 backend tests passed on SQLite and 121 on PostgreSQL 16. The browser test walks through signing up, verifying email, adding a bill and paying it, with no errors.
 
 ## Good to know
 
 - **No real money.** Payments use a test (sandbox) UPI provider, and bill fetching (BBPS) is simulated.
-- **Not tried against real services yet:** real email and SMS sending, the online deploy, and CI on GitHub.
+- **Not tried against real services yet:** real email and SMS sending, and the online deploy.
 - **Invite links are shared by hand.** The app doesn't email them.
 - **The login rate limit is kept in memory**, so it works for one server. Running many servers would need Redis.
 

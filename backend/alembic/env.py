@@ -54,8 +54,10 @@ def do_run_migrations(connection):
 
 async def run_async_migrations() -> None:
     configuration = config.get_section(config.config_ini_section, {})
-    db_url = (settings.DATABASE_URL if os.getenv("DATABASE_URL") else None) or config.get_main_option("sqlalchemy.url") or settings.DATABASE_URL
-    if "driver://user:pass" in db_url:
+    # Use the URL this Alembic run was given (tests pass their own); fall back to
+    # settings, which reads DATABASE_URL and fixes Neon-style URLs for asyncpg.
+    db_url = config.get_main_option("sqlalchemy.url")
+    if not db_url or "driver://user:pass" in db_url:
         db_url = settings.DATABASE_URL
     if db_url.startswith("sqlite://"):
         db_url = db_url.replace("sqlite://", "sqlite+aiosqlite://", 1)
