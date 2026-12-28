@@ -32,6 +32,7 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+!.env.example
 
 # vercel
 .vercel
@@ -52,8 +53,9 @@ dist/
 downloads/
 eggs/
 .eggs/
-lib/
-lib64/
+/lib/
+/lib64/
+!src/lib/
 parts/
 sdist/
 var/
@@ -64,11 +66,22 @@ share/python-wheels/
 *.egg
 MANIFEST
 venv/
+backend/venv/
 env/
 ENV/
 .env.local
 .env.*.local
 .pytest_cache/
 *.db
+mend.db
+backend/mend.db
 *.sqlite
 *.sqlite3
+
+# Local session notes
+/session.md
+
+
+playwright-report/
+test-results/
+.pytest_tmp/
