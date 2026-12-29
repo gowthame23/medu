@@ -69,7 +69,11 @@ class LoanCreateRequest(StrictBaseModel):
 
     @field_validator("interest_rate")
     @classmethod
-    def validate_rate(cls, v: Decimal) -> Decimal:
+    def validate_rate(cls, v: Optional[Decimal]) -> Optional[Decimal]:
+        # null is allowed here (a LENT loan defaults to 0%). Before, null
+        # reached Decimal("None") below and crashed with a 500.
+        if v is None:
+            return None
         if isinstance(v, float):
             raise ValueError("Interest rate must not be float.")
         return Decimal(str(v))

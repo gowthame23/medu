@@ -6,6 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 import jwt
 
+from app.core.config import settings
 from app.core.database import get_db
 from app.core.security import decode_access_token
 from app.core.errors import (
@@ -79,3 +80,11 @@ class FamilyAccessChecker:
 
 require_family_member = FamilyAccessChecker(require_admin=False)
 require_family_admin = FamilyAccessChecker(require_admin=True)
+
+
+def is_locked_demo_account(user: User) -> bool:
+    """The shared demo login is used by many visitors at once. In demo mode
+    nobody may change its password, sign everyone out of it, or rename it."""
+    return settings.APP_ENV == "demo" and user.email.lower() in {
+        e.lower() for e in settings.DEMO_LOCKED_EMAILS
+    }

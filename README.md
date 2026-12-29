@@ -92,7 +92,7 @@ npm run test:e2e
 
 GitHub Actions runs the backend tests on PostgreSQL 16 and builds, lints and type-checks the frontend on every push.
 
-Last run: 120 backend tests passed on SQLite and 121 on PostgreSQL 16. The browser test walks through signing up, verifying email, adding a bill and paying it, with no errors.
+Last run: 132 backend tests passed on SQLite and 133 on PostgreSQL 16. The browser test walks through signing up, verifying email, adding a bill and paying it, with no errors.
 
 ## Good to know
 

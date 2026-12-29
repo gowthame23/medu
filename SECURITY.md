@@ -69,7 +69,7 @@ How Mend protects accounts, private data and money, and what hasn't been tested 
 
 ## 10. What has and hasn't been tested
 
-- **Tested:** 120 backend tests pass on SQLite and 121 on PostgreSQL 16, including two people paying the same bill at the same moment. Migrations run cleanly from scratch.
+- **Tested:** 132 backend tests pass on SQLite and 133 on PostgreSQL 16, including two people paying the same bill at the same moment. Migrations run cleanly from scratch.
 - **Docker:** both images were built and started locally. The full `docker compose` stack with Postgres wasn't run.
 - **Not tested with real services:** sending real email (`scripts/smtp_smoke.py` exists for a manual check), SMS, a real payment gateway, real bill fetching (BBPS is simulated), and the online deploy.
 - **Rate limits live in memory**, so they work for one server process. Several servers would need Redis.

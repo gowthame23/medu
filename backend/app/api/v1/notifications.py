@@ -5,6 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.deps import get_current_user
+from app.core.errors import ResourceNotFoundException
 from app.models.user import User
 from app.repositories.notification import NotificationRepository
 from app.schemas.notification import NotificationResponse
@@ -31,7 +32,9 @@ async def mark_notification_read(
     db: AsyncSession = Depends(get_db),
 ):
     repo = NotificationRepository(db)
-    await repo.mark_read(current_user.id, id)
+    # Only the owner's own notification can change; anything else is "not found".
+    if not await repo.mark_read(current_user.id, id):
+        raise ResourceNotFoundException("Notification", "Notification not found.")
 
 
 @router.post("/read-all", status_code=status.HTTP_204_NO_CONTENT)

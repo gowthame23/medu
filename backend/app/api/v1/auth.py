@@ -4,7 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.database import get_db
-from app.core.deps import get_current_user
+from app.core.deps import get_current_user, is_locked_demo_account
 from app.core.errors import ForbiddenException
 from app.core.rate_limit import (
     login_rate_limiter,
@@ -147,6 +147,10 @@ async def logout_all(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    if is_locked_demo_account(current_user):
+        raise ForbiddenException(
+            "The shared demo account cannot sign out other visitors."
+        )
     service = AuthService(db)
     ip_addr = get_client_ip(request)
     await service.logout_all(current_user.id, ip_address=ip_addr)
@@ -161,9 +165,7 @@ async def change_password(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    if settings.APP_ENV == "demo" and current_user.email.lower() in {
-        e.lower() for e in settings.DEMO_LOCKED_EMAILS
-    }:
+    if is_locked_demo_account(current_user):
         raise ForbiddenException("The shared demo account's password cannot be changed.")
     service = AuthService(db)
     ip_addr = get_client_ip(request)

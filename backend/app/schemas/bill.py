@@ -4,7 +4,7 @@ from typing import Optional
 from enum import Enum
 from pydantic import Field
 
-from app.schemas.common import StrictBaseModel, Money
+from app.schemas.common import StrictBaseModel, Money, PositiveMoney
 
 
 class BillCategory(str, Enum):
@@ -25,7 +25,7 @@ class RecurrenceInterval(str, Enum):
 
 class UpcomingRadarCreateRequest(StrictBaseModel):
     title: str = Field(min_length=1, max_length=100)
-    amount: Money
+    amount: PositiveMoney
     due_date: date
     consumer_number: Optional[str] = Field(None, max_length=100)
     category: Optional[BillCategory] = BillCategory.UTILITY
@@ -34,7 +34,7 @@ class UpcomingRadarCreateRequest(StrictBaseModel):
 
 class UpcomingRadarUpdateRequest(StrictBaseModel):
     title: Optional[str] = Field(None, min_length=1, max_length=100)
-    amount: Optional[Money] = None
+    amount: Optional[PositiveMoney] = None
     due_date: Optional[date] = None
     consumer_number: Optional[str] = Field(None, max_length=100)
     category: Optional[BillCategory] = None
