@@ -6,16 +6,18 @@ Built with Next.js and FastAPI.
 
 ## Try it
 
-It isn't online yet. [DEPLOY.md](DEPLOY.md) explains how to put it on Vercel, Render and Neon.
+- App: https://mend-chi-sooty.vercel.app (the login page has a "Use demo account" button)
 
-To try it on your laptop, run it (see below), then run `scripts/seed_demo.py`. That creates two users who share a household:
+The free server sleeps when nobody uses it, so the first load can take about a minute. Online it runs in demo mode: test payments only, and the demo logins can't change their password.
+
+[DEPLOY.md](DEPLOY.md) explains how it is hosted (Vercel, Render and Neon). To try it on your laptop, run it (see below), then run `scripts/seed_demo.py`. That creates two users who share a household:
 
 | User | Email | Sees |
 | --- | --- | --- |
 | Parent | demo.parent@example.com | family bills, plus their own bills and loans |
 | Partner | demo.partner@example.com | family bills only, never the parent's loans |
 
-The password is whatever you set in `DEMO_PASSWORD`.
+On your laptop, the password is whatever you set in `DEMO_PASSWORD`.
 
 | Bills | Family | Loans |
 | :---: | :---: | :---: |
@@ -97,9 +99,9 @@ Last run: 134 backend tests passed on SQLite and 135 on PostgreSQL 16. The brows
 ## Good to know
 
 - **No real money.** Payments use a test (sandbox) UPI provider, and bill fetching (BBPS) is simulated.
-- **Not tried against real services yet:** real email and SMS sending, and the online deploy.
+- **Not tried against real services yet:** real email and SMS sending.
 - **Invite links are shared by hand.** The app doesn't email them.
-- **The login rate limit is kept in memory**, so it works for one server. Running many servers would need Redis.
+- **The login limits are kept in memory**, so they work for one server. Running many servers would need Redis.
 
 ## Timeline
 
