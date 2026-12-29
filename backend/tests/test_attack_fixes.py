@@ -144,3 +144,42 @@ async def test_marking_someone_elses_notification_read_says_not_found(
         headers=_auth(token),
     )
     assert res.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_wrong_passwords_are_limited_per_account_whatever_the_address(
+    client: AsyncClient, create_user_fixture
+):
+    """Live, proxies can make every request look like a new address. Guessing
+    one account's password must still be slowed down."""
+    await create_user_fixture("guess.me@example.com", "Guess Me")
+    wrong = {"email": "guess.me@example.com", "password": "NotThePassword1!"}
+    for i in range(5):
+        res = await client.post(
+            "/api/v1/auth/login",
+            json=wrong,
+            headers={**ORIGIN, "X-Forwarded-For": f"203.0.113.{i + 1}"},
+        )
+        assert res.status_code == 401
+    # A sixth guess from yet another address is refused...
+    res = await client.post(
+        "/api/v1/auth/login",
+        json=wrong,
+        headers={**ORIGIN, "X-Forwarded-For": "203.0.113.99"},
+    )
+    assert res.status_code == 429
+    assert "Retry-After" in res.headers
+    # ...and so is the right password, until the wait is over.
+    right = {"email": "guess.me@example.com", "password": "SecurePass123!"}
+    res = await client.post(
+        "/api/v1/auth/login", json=right, headers={**ORIGIN, "X-Forwarded-For": "203.0.113.100"}
+    )
+    assert res.status_code == 429
+    # Other accounts are not affected.
+    await create_user_fixture("bystander@example.com", "Bystander")
+    res = await client.post(
+        "/api/v1/auth/login",
+        json={"email": "bystander@example.com", "password": "SecurePass123!"},
+        headers={**ORIGIN, "X-Forwarded-For": "203.0.113.101"},
+    )
+    assert res.status_code == 200

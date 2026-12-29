@@ -1,3 +1,4 @@
+import hashlib
 import time
 from collections import OrderedDict
 from typing import List
@@ -106,4 +107,59 @@ invitation_accept_rate_limiter = InMemoryRateLimiter(
 )
 verification_rate_limiter = InMemoryRateLimiter(
     30, "verification", settings.RATE_LIMIT_MAX_TRACKED_IPS
+)
+
+
+class AccountLoginLimiter:
+    """Counts wrong passwords per account (email), not per address.
+
+    On the live demo every request passes through Vercel and Render's proxies,
+    so the address-based limit can see a different address each time. This one
+    keys on the email, so guessing one account's password is slowed down no
+    matter where the guesses come from. Emails are kept only as hashes.
+    """
+
+    def __init__(self, max_failures: int, window_seconds: int, max_tracked_keys: int = 10000):
+        self.max_failures = max_failures
+        self.window_seconds = float(window_seconds)
+        self.max_tracked_keys = max_tracked_keys
+        self._failures: "OrderedDict[str, list]" = OrderedDict()
+
+    @staticmethod
+    def _key(email: str) -> str:
+        return hashlib.sha256((email or "").strip().lower().encode("utf-8")).hexdigest()
+
+    def _recent(self, key: str, now: float) -> list:
+        cutoff = now - self.window_seconds
+        return [t for t in self._failures.get(key, []) if t > cutoff]
+
+    def check(self, email: str) -> None:
+        now = time.monotonic()
+        history = self._recent(self._key(email), now)
+        if len(history) >= self.max_failures:
+            retry_after = int(self.window_seconds - (now - history[0])) + 1
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="Too many attempts. Please try again later.",
+                headers={"Retry-After": str(max(1, retry_after))},
+            )
+
+    def record_failure(self, email: str) -> None:
+        now = time.monotonic()
+        key = self._key(email)
+        history = self._recent(key, now)
+        history.append(now)
+        self._failures[key] = history
+        self._failures.move_to_end(key)
+        while len(self._failures) > self.max_tracked_keys:
+            self._failures.popitem(last=False)
+
+    def reset(self, email: str) -> None:
+        self._failures.pop(self._key(email), None)
+
+
+account_login_limiter = AccountLoginLimiter(
+    settings.LOGIN_FAILURES_PER_ACCOUNT,
+    settings.LOGIN_FAILURE_WINDOW_SECONDS,
+    settings.RATE_LIMIT_MAX_TRACKED_IPS,
 )

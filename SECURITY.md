@@ -16,7 +16,7 @@ How Mend protects accounts, private data and money, and what hasn't been tested 
 - **The refresh token** is in an httpOnly cookie. It is swapped for a new one on every use. If an old one is used again (outside a 30-second grace window for double page loads), every session for that user is ended.
 - **Logging out everywhere or changing your password** cancels old login tokens straight away, not after 15 minutes. Each user has a `token_version`, and tokens with an old version are refused.
 - **No hints about which emails exist.** Login takes the same time whether the email exists or not, and sign-up gives the same answer either way.
-- **Rate limits:** login and sign-up 5 per minute, refresh 30 per minute, invite accept 10 per minute. Too many tries gets `429` with `Retry-After`.
+- **Rate limits:** login and sign-up 5 per minute per address, refresh 30 per minute, invite accept 10 per minute. On top of that, 5 wrong passwords for one account means a 15-minute wait, wherever the tries come from (proxies can hide the real address). Too many tries gets `429` with `Retry-After`.
 - **Requests that change data** (POST, PUT, PATCH, DELETE) must come from an allowed website (`Origin` check).
 - **Content Security Policy:** each page gets a fresh nonce, and only scripts carrying it may run. The page can't be put inside a frame.
 - **Error messages never repeat what you typed**, so a rejected password is not sent back.
@@ -69,7 +69,7 @@ How Mend protects accounts, private data and money, and what hasn't been tested 
 
 ## 10. What has and hasn't been tested
 
-- **Tested:** 132 backend tests pass on SQLite and 133 on PostgreSQL 16, including two people paying the same bill at the same moment. Migrations run cleanly from scratch.
+- **Tested:** 133 backend tests pass on SQLite and 134 on PostgreSQL 16, including two people paying the same bill at the same moment. Migrations run cleanly from scratch.
 - **Docker:** both images were built and started locally. The full `docker compose` stack with Postgres wasn't run.
 - **Not tested with real services:** sending real email (`scripts/smtp_smoke.py` exists for a manual check), SMS, a real payment gateway, real bill fetching (BBPS is simulated), and the online deploy.
 - **Rate limits live in memory**, so they work for one server process. Several servers would need Redis.

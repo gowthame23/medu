@@ -31,6 +31,10 @@ class Settings(BaseSettings):
 
     # Rate Limiting
     RATE_LIMIT_LOGIN_PER_MIN: int = 5
+    # Wrong passwords allowed per account (email) before it must wait. This does
+    # not depend on the visitor's address, so proxies can't get around it.
+    LOGIN_FAILURES_PER_ACCOUNT: int = 5
+    LOGIN_FAILURE_WINDOW_SECONDS: int = 900
     RATE_LIMIT_REGISTER_PER_MIN: int = 5
     RATE_LIMIT_REFRESH_PER_MIN: int = 30
     RATE_LIMIT_INVITE_ACCEPT_PER_MIN: int = 10

@@ -5,8 +5,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.deps import get_current_user, is_locked_demo_account
-from app.core.errors import ForbiddenException
+from app.core.errors import AuthenticationFailedException, ForbiddenException
 from app.core.rate_limit import (
+    account_login_limiter,
     login_rate_limiter,
     register_rate_limiter,
     refresh_rate_limiter,
@@ -84,12 +85,19 @@ async def login(
     service = AuthService(db)
     user_agent = request.headers.get("user-agent")
     ip_addr = get_client_ip(request)
-    token_resp, raw_refresh = await service.login(
-        email=data.email,
-        password=data.password,
-        user_agent=user_agent,
-        ip_address=ip_addr,
-    )
+    # Too many wrong passwords for this account: wait, whatever the address.
+    account_login_limiter.check(data.email)
+    try:
+        token_resp, raw_refresh = await service.login(
+            email=data.email,
+            password=data.password,
+            user_agent=user_agent,
+            ip_address=ip_addr,
+        )
+    except AuthenticationFailedException:
+        account_login_limiter.record_failure(data.email)
+        raise
+    account_login_limiter.reset(data.email)
 
     # Set httpOnly refresh cookie
     set_refresh_cookie(response, request, raw_refresh)

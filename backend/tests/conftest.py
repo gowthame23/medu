@@ -92,6 +92,7 @@ def event_loop():
 @pytest_asyncio.fixture(autouse=True)
 async def setup_test_db():
     from app.core.rate_limit import (
+        account_login_limiter,
         login_rate_limiter,
         register_rate_limiter,
         refresh_rate_limiter,
@@ -100,6 +101,7 @@ async def setup_test_db():
     )
 
     login_rate_limiter._requests.clear()
+    account_login_limiter._failures.clear()
     register_rate_limiter._requests.clear()
     refresh_rate_limiter._requests.clear()
     invitation_accept_rate_limiter._requests.clear()
