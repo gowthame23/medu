@@ -133,7 +133,17 @@ class AccountLoginLimiter:
         cutoff = now - self.window_seconds
         return [t for t in self._failures.get(key, []) if t > cutoff]
 
+    @staticmethod
+    def _is_shared_demo_login(email: str) -> bool:
+        # The shared demo password is public, so guessing it is pointless, and
+        # counting wrong tries would let one visitor lock the demo for everyone.
+        return settings.APP_ENV == "demo" and (email or "").strip().lower() in {
+            e.lower() for e in settings.DEMO_LOCKED_EMAILS
+        }
+
     def check(self, email: str) -> None:
+        if self._is_shared_demo_login(email):
+            return
         now = time.monotonic()
         history = self._recent(self._key(email), now)
         if len(history) >= self.max_failures:
@@ -145,6 +155,8 @@ class AccountLoginLimiter:
             )
 
     def record_failure(self, email: str) -> None:
+        if self._is_shared_demo_login(email):
+            return
         now = time.monotonic()
         key = self._key(email)
         history = self._recent(key, now)

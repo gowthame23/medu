@@ -183,3 +183,25 @@ async def test_wrong_passwords_are_limited_per_account_whatever_the_address(
         headers={**ORIGIN, "X-Forwarded-For": "203.0.113.101"},
     )
     assert res.status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_wrong_passwords_cannot_lock_everyone_out_of_the_shared_demo_login(
+    client: AsyncClient, create_user_fixture, monkeypatch
+):
+    await create_user_fixture("demo.parent@example.com", "Demo Parent")
+    monkeypatch.setattr(settings, "APP_ENV", "demo")
+    monkeypatch.setattr(settings, "DEMO_LOCKED_EMAILS", ["demo.parent@example.com"])
+    wrong = {"email": "demo.parent@example.com", "password": "NotThePassword1!"}
+    for i in range(6):
+        res = await client.post(
+            "/api/v1/auth/login",
+            json=wrong,
+            headers={**ORIGIN, "X-Forwarded-For": f"203.0.113.{i + 1}"},
+        )
+        assert res.status_code == 401
+    right = {"email": "demo.parent@example.com", "password": "SecurePass123!"}
+    res = await client.post(
+        "/api/v1/auth/login", json=right, headers={**ORIGIN, "X-Forwarded-For": "203.0.113.50"}
+    )
+    assert res.status_code == 200
