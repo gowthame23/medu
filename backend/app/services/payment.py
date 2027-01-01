@@ -36,7 +36,11 @@ class PaymentService:
         family_group_id: Optional[uuid.UUID] = None,
         force_failure: bool = False,
         ip_address: Optional[str] = None,
+        paid_by: Optional[User] = None,
     ) -> PaymentResponse:
+        # `payer` is who is signed in; `paid_by` is whose payment it is (they
+        # differ only when the family login names a member).
+        paid_by = paid_by or payer
         # Gating check: verification requirements for payment initiation
         if (
             settings.REQUIRE_EMAIL_VERIFICATION_FOR_PAYMENTS
@@ -113,8 +117,8 @@ class PaymentService:
                 bill_id=bill.id,
                 idempotency_key=idempotency_key,
                 amount=bill.amount,
-                paid_by_user_id=payer.id,
-                paid_by_display_name=payer.display_name,
+                paid_by_user_id=paid_by.id,
+                paid_by_display_name=paid_by.display_name,
                 expires_at=expires_at,
                 provider="SANDBOX_UPI",
             )
@@ -160,8 +164,8 @@ class PaymentService:
                     "bill_id": str(bill.id),
                     "bill_title": bill.title,
                     "amount": f"{bill.amount:.2f}",
-                    "payer_id": str(payer.id),
-                    "payer_name": payer.display_name,
+                    "payer_id": str(paid_by.id),
+                    "payer_name": paid_by.display_name,
                     "payment_reference": provider_result.payment_reference,
                     "family_group_id": str(family_group_id)
                     if family_group_id

@@ -60,7 +60,7 @@ const routes = [
   "src/context/AuthContext.tsx",
   "src/components/DashboardView.tsx",
   "src/components/LiabilitiesVaultView.tsx",
-  "src/components/UPIIntentModal.tsx",
+  "src/app/pay/page.tsx",
   "src/components/SafeVerifyPaymentModal.tsx",
 ];
 

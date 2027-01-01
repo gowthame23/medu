@@ -225,27 +225,18 @@ async function runE2E() {
     const payBtn = billCard.locator('button:has-text("Pay with UPI")');
     await payBtn.click();
 
-    // Verify UPI modal opens
-    await page.waitForSelector(
-      'div[role="dialog"][aria-label="Pay with UPI"]',
-      { timeout: 5000 },
-    );
-    console.log("  -> UPI payment sheet open. Executing payment...");
+    // The button goes to the payment page
+    await page.waitForURL("**/pay?bill=*", { timeout: 8000 });
+    console.log("  -> On the payment page. Executing payment...");
+    await page.click('button:has-text("Pay ₹")');
 
-    // Click execute payment
-    const executeBtn = page.locator(
-      'div[role="dialog"] button:has-text("Pay ₹")',
-    );
-    await executeBtn.click();
-
-    // Wait for payment confirmation
-    await page.waitForSelector('div[role="dialog"] >> text=Ref ', {
+    // Wait for payment confirmation, then go back
+    await page.waitForSelector("text=Ref ", { timeout: 8000 });
+    console.log("  -> Sandbox payment executed and confirmed by provider.");
+    await page.click('button:has-text("Back to bills")');
+    await page.waitForSelector('[data-testid="month-summary"]', {
       timeout: 8000,
     });
-    console.log("  -> Sandbox payment executed and confirmed by provider.");
-
-    // Wait for modal to auto-close and dashboard to refresh
-    await page.waitForTimeout(2500);
 
     // Switch to the "All" filter to see paid bills too
     console.log(

@@ -5,6 +5,7 @@ import { Loader2 } from "lucide-react";
 import { api, BillRadarItem, FamilyMember } from "@/lib/api";
 import { rupees } from "@/lib/money";
 import Sheet from "@/components/Sheet";
+import PayerPicker from "@/components/PayerPicker";
 
 interface SafeVerifyPaymentModalProps {
   isOpen: boolean;
@@ -58,28 +59,12 @@ export default function SafeVerifyPaymentModal({
       </div>
 
       {payers ? (
-        <div className="space-y-2">
-          <p className="text-sm text-gray-600">
-            Pick the person who paid this outside Mend.
-          </p>
-          <div className="grid grid-cols-2 gap-2">
-            {payers.map((p) => (
-              <button
-                key={p.user_id}
-                type="button"
-                aria-pressed={paidBy === p.user_id}
-                onClick={() => setPaidBy(p.user_id)}
-                className={`py-2.5 rounded-xl text-sm font-medium transition ${
-                  paidBy === p.user_id
-                    ? "bg-emerald-600 text-white"
-                    : "bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
-                }`}
-              >
-                {p.display_name}
-              </button>
-            ))}
-          </div>
-        </div>
+        <PayerPicker
+          label="Pick the person who paid this outside Mend."
+          payers={payers}
+          selected={paidBy}
+          onSelect={setPaidBy}
+        />
       ) : (
         <p className="text-sm text-gray-600">
           Use this if you paid somewhere else. Your family will see your name on

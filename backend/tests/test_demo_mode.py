@@ -129,9 +129,8 @@ async def test_family_login_records_who_paid_offline(client: AsyncClient, create
     members = (await client.get(f"{base}/members", headers=one)).json()
     person_id = next(m["user_id"] for m in members if not m["is_family_account"])
 
-    # A member cannot record offline payments; the family login cannot pay online.
+    # A member cannot record offline payments.
     assert (await client.post(f"{bill}/mark-paid", headers=one)).status_code == 403
-    assert (await client.post(f"{bill}/pay", headers=shared)).status_code == 403
     # The family login must name a person, not itself.
     assert (await client.post(f"{bill}/mark-paid", headers=shared)).status_code == 422
     own = {"paid_by_user_id": str(family_user.id)}
@@ -141,3 +140,11 @@ async def test_family_login_records_who_paid_offline(client: AsyncClient, create
     assert res.status_code == 200
     assert res.json()["paid_by_user_id"] == person_id
     assert res.json()["paid_by_display_name"] == "Person 1 (Self-Reported)"
+
+    # The family login can pay online too, as long as it names who is paying.
+    rent = (await client.post(f"{base}/bills", json={**body, "title": "Rent"}, headers=one)).json()
+    pay = f"{base}/bills/{rent['id']}/pay"
+    assert (await client.post(pay, headers=shared)).status_code == 422
+    res = await client.post(pay, json={"paid_by_user_id": person_id}, headers=shared)
+    assert res.status_code == 200
+    assert res.json()["paid_by_display_name"] == "Person 1"

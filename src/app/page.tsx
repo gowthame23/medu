@@ -6,10 +6,10 @@ import { useAuth } from "@/context/AuthContext";
 import MobileHeader from "@/components/MobileHeader";
 import MobileNavBar from "@/components/MobileNavBar";
 import DashboardView from "@/components/DashboardView";
+import HistoryView from "@/components/HistoryView";
 import LiabilitiesVaultView from "@/components/LiabilitiesVaultView";
 import AddRadarModal from "@/components/AddRadarModal";
 import AddLoanModal from "@/components/AddLoanModal";
-import UPIIntentModal from "@/components/UPIIntentModal";
 import VerificationBanner from "@/components/VerificationBanner";
 import OverdueBanner from "@/components/OverdueBanner";
 import FamilyPanel from "@/components/FamilyPanel";
@@ -21,19 +21,11 @@ import {
   FamilyMember,
 } from "@/lib/api";
 import { Loader2 } from "lucide-react";
+import { listAllFamilyBills, listAllPersonalBills } from "@/lib/bills";
 
 const INVITE_KEY = "mend_pending_invite";
+const VIEW_KEY = "mend_return_to_family";
 const REFRESH_MS = 15_000;
-
-/** Every bill of a family, page by page, so the totals include all of them. */
-async function listAllFamilyBills(familyId: string) {
-  const bills: BillRadarItem[] = [];
-  for (;;) {
-    const page = await api.families.listBills(familyId, 200, bills.length);
-    bills.push(...page);
-    if (page.length < 200) return bills;
-  }
-}
 
 /** An invite link is /?invite=<token>. Keep the token across the login redirect. */
 function takeInviteFromUrl() {
@@ -52,15 +44,19 @@ export default function Home() {
   const { user, loading, logout, refreshUser } = useAuth();
 
   // "individual" shows my own bills and loans; "family" shows shared bills.
-  const [selectedMode, setCurrentMode] = useState<"individual" | "family">(
-    "individual",
+  // The payment page sets this after a family bill, to come back to that view.
+  // The server render and first paint show only a spinner, so reading it is safe.
+  const [selectedMode, setCurrentMode] = useState<"individual" | "family">(() =>
+    typeof window !== "undefined" && sessionStorage.getItem(VIEW_KEY)
+      ? "family"
+      : "individual",
   );
   // The family's main account has no private space, so it is always in family mode.
   const familyOnly = user?.has_private_space === false;
   const currentMode = familyOnly ? "family" : selectedMode;
-  const [activeTab, setActiveTab] = useState<"dashboard" | "vault">(
-    "dashboard",
-  );
+  const [activeTab, setActiveTab] = useState<
+    "dashboard" | "vault" | "history"
+  >("dashboard");
 
   const [familyGroups, setFamilyGroups] = useState<FamilyGroup[]>([]);
   const [activeFamilyId, setActiveFamilyId] = useState<string | null>(null);
@@ -76,8 +72,8 @@ export default function Home() {
     currentMode === "family"
       ? members.filter((m) => !m.is_family_account)
       : [];
-  // With a family login, it alone records offline payments and it cannot pay
-  // online, so every payment has one known payer.
+  // With a family login, it alone records offline payments. It names the payer
+  // for those and for its own online payments, so every payment has a name.
   const hasFamilyLogin =
     currentMode === "family" && members.some((m) => m.is_family_account);
   const selectedMember =
@@ -90,12 +86,11 @@ export default function Home() {
   const [upcomingBills, setUpcomingBills] = useState<BillRadarItem[]>([]);
   const [allBills, setAllBills] = useState<BillRadarItem[]>([]);
   const [loans, setLoans] = useState<LoanItem[]>([]);
+  // Family bills, loaded in "Me" mode so History includes what I paid there.
+  const [familyPaid, setFamilyPaid] = useState<BillRadarItem[]>([]);
 
   const [isAddRadarOpen, setIsAddRadarOpen] = useState<boolean>(false);
   const [isAddLoanOpen, setIsAddLoanOpen] = useState<boolean>(false);
-  const [selectedUPIBill, setSelectedUPIBill] = useState<BillRadarItem | null>(
-    null,
-  );
   const [refreshTrigger, setRefreshTrigger] = useState<number>(0);
 
   // Called when switching Me/Family or family: drop the old view's bills at once,
@@ -113,6 +108,7 @@ export default function Home() {
 
   useEffect(() => {
     takeInviteFromUrl();
+    sessionStorage.removeItem(VIEW_KEY);
   }, []);
 
   // Pick up other people's changes: every few seconds, and on coming back to the tab.
@@ -199,15 +195,17 @@ export default function Home() {
     async function loadData() {
       try {
         if (currentMode === "individual") {
-          const [soon, all, loanData] = await Promise.all([
+          const [soon, all, loanData, shared] = await Promise.all([
             api.bills.getRadar(7),
-            api.bills.listPersonal(),
+            listAllPersonalBills(),
             api.loans.list(),
+            activeFamily ? listAllFamilyBills(activeFamily.id) : [],
           ]);
           if (isMounted) {
             setUpcomingBills(soon);
             setAllBills(all);
             setLoans(loanData);
+            setFamilyPaid(shared);
           }
         } else {
           if (isMounted) setLoans([]);
@@ -313,17 +311,37 @@ export default function Home() {
       )}
 
       <main className="flex-1">
-        {activeTab === "dashboard" || currentMode === "family" ? (
+        {selectedMember ? (
+          <HistoryView
+            title={`Paid by ${selectedMember.display_name}`}
+            note="Family bills only. Private bills stay private."
+            payments={allBills.filter(
+              (b) => b.paid_by_user_id === selectedMember.user_id,
+            )}
+          />
+        ) : activeTab === "history" && currentMode === "individual" ? (
+          <HistoryView
+            title="My payments"
+            note="Family and private bills you paid. Only you see this page."
+            payments={[...allBills, ...familyPaid].filter(
+              (b) => b.paid_by_user_id === user.id,
+            )}
+          />
+        ) : activeTab === "dashboard" || currentMode === "family" ? (
           <DashboardView
             currentMode={currentMode}
             upcomingBills={upcomingBills}
             allBills={allBills}
             onOpenAddRadar={() => setIsAddRadarOpen(true)}
-            onOpenUPIIntentModal={(bill) => setSelectedUPIBill(bill)}
+            onPay={(bill) =>
+              router.push(
+                currentMode === "family" && activeFamily
+                  ? `/pay?bill=${bill.id}&family=${activeFamily.id}`
+                  : `/pay?bill=${bill.id}`,
+              )
+            }
             onRefreshDashboard={refreshDashboard}
             familyId={activeFamily?.id}
-            paidBy={selectedMember}
-            canPayOnline={!familyOnly}
             canMarkPaid={!hasFamilyLogin || familyOnly}
             payers={familyOnly ? shownMembers : undefined}
           />
@@ -362,17 +380,6 @@ export default function Home() {
         onSuccess={refreshDashboard}
       />
 
-      {selectedUPIBill && (
-        <UPIIntentModal
-          key={selectedUPIBill.id}
-          bill={selectedUPIBill}
-          isOpen
-          onClose={() => setSelectedUPIBill(null)}
-          onPaymentReconciled={refreshDashboard}
-          currentMode={currentMode}
-          familyId={activeFamily?.id}
-        />
-      )}
     </div>
   );
 }

@@ -391,7 +391,12 @@ export const api = {
         method: "POST",
         body: JSON.stringify(payload),
       }),
-    payBill: (familyId: string, billId: string, idempotencyKey: string) =>
+    payBill: (
+      familyId: string,
+      billId: string,
+      idempotencyKey: string,
+      paidByUserId?: string,
+    ) =>
       apiClient<{
         transaction_id: string;
         status: string;
@@ -399,6 +404,7 @@ export const api = {
       }>(`/families/${familyId}/bills/${billId}/pay`, {
         method: "POST",
         headers: { "Idempotency-Key": idempotencyKey },
+        body: JSON.stringify({ paid_by_user_id: paidByUserId ?? null }),
       }),
     markBillPaid: (familyId: string, billId: string,
       paidByUserId?: string,

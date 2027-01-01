@@ -118,19 +118,36 @@ async def delete_family_bill(
     await service.delete_family_bill(id, bid)
 
 
+async def _resolve_payer(
+    db: AsyncSession, family_id: uuid.UUID, user: User, paid_by_id: Optional[uuid.UUID]
+) -> User:
+    """Whose payment this is. The family login is shared, so it must name a
+    member; everyone else can only pay in their own name."""
+    if not is_family_only(user):
+        if paid_by_id not in (None, user.id):
+            raise ForbiddenException("You can only record your own payment.")
+        return user
+    members = await FamilyRepository(db).get_group_members(family_id)
+    for _, member in members:
+        if member.id == paid_by_id and not is_family_only(member):
+            return member
+    raise ValidationException(
+        "Choose the family member who paid.", code="PAYER_REQUIRED"
+    )
+
+
 @router.post("/bills/{bid}/pay", response_model=PaymentResponse)
 async def pay_family_bill(
     id: uuid.UUID,
     bid: uuid.UUID,
     request: Request,
     idempotency_key: Optional[str] = Header(None, alias="Idempotency-Key"),
+    data: Optional[FamilyMarkPaidRequest] = None,
     auth_data: Tuple[User, FamilyMember] = Depends(require_family_member),
     db: AsyncSession = Depends(get_db),
 ):
     payer, _ = auth_data
-    if is_family_only(payer):
-        # A shared login cannot tell who paid; it uses "mark paid" and picks a name.
-        raise ForbiddenException("The family login cannot pay online. Use Mark paid.")
+    paid_by = await _resolve_payer(db, id, payer, data and data.paid_by_user_id)
     if not idempotency_key:
         idempotency_key = f"key_{uuid.uuid4().hex}"
 
@@ -140,6 +157,7 @@ async def pay_family_bill(
         bill_id=bid,
         idempotency_key=idempotency_key,
         payer=payer,
+        paid_by=paid_by,
         family_group_id=id,
         ip_address=ip_addr,
     )
@@ -160,24 +178,13 @@ async def mark_family_bill_paid(
     names the member who paid. Other families: a member records their own.
     """
     user, _ = auth_data
-    paid_by_id = data.paid_by_user_id if data else None
-    members = await FamilyRepository(db).get_group_members(id)
-    people = {u.id: u for _, u in members if not is_family_only(u)}
-
-    if is_family_only(user):
-        if paid_by_id not in people:
-            raise ValidationException(
-                "Choose the family member who paid.", code="PAYER_REQUIRED"
-            )
-        paid_by = people[paid_by_id]
-    else:
-        if len(people) < len(members):
+    if not is_family_only(user):
+        members = await FamilyRepository(db).get_group_members(id)
+        if any(is_family_only(member) for _, member in members):
             raise ForbiddenException(
                 "Tell the family login: it records payments made outside Mend."
             )
-        if paid_by_id not in (None, user.id):
-            raise ForbiddenException("You can only record your own payment.")
-        paid_by = user
+    paid_by = await _resolve_payer(db, id, user, data and data.paid_by_user_id)
 
     service = BillService(db)
     return await service.mark_family_bill_paid(

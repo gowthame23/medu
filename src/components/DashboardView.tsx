@@ -11,21 +11,18 @@ interface DashboardViewProps {
   upcomingBills: BillRadarItem[];
   allBills: BillRadarItem[];
   onOpenAddRadar: () => void;
-  onOpenUPIIntentModal: (bill: BillRadarItem) => void;
+  onPay: (bill: BillRadarItem) => void;
   onRefreshDashboard: () => void;
   familyId?: string;
-  /** Set when a name is picked: show only the bills that member paid. */
-  paidBy?: FamilyMember | null;
-  canPayOnline: boolean;
   canMarkPaid: boolean;
   payers?: FamilyMember[];
 }
 
 /**
- * Paid and unpaid totals: for the current calendar month and for all bills.
- * "This month" goes by the due date, or by the payment date for one member's payments.
+ * Paid and unpaid totals, for bills due in the current calendar month and for
+ * all bills.
  */
-function billTotals(bills: BillRadarItem[], byPaymentDate: boolean) {
+function billTotals(bills: BillRadarItem[]) {
   const monthOf = (d: Date) => `${d.getFullYear()}-${d.getMonth()}`;
   const thisMonth = monthOf(new Date());
   const month = { paid: 0, due: 0 };
@@ -35,11 +32,8 @@ function billTotals(bills: BillRadarItem[], byPaymentDate: boolean) {
     const paise = toPaise(bill.amount);
     all[key] += paise;
     // A due date has no time, so read it as local midnight.
-    const date =
-      byPaymentDate && bill.paid_at
-        ? new Date(bill.paid_at)
-        : new Date(`${bill.due_date}T00:00:00`);
-    if (monthOf(date) === thisMonth) month[key] += paise;
+    if (monthOf(new Date(`${bill.due_date}T00:00:00`)) === thisMonth)
+      month[key] += paise;
   }
   return { month, all };
 }
@@ -78,11 +72,9 @@ export default function DashboardView({
   upcomingBills,
   allBills,
   onOpenAddRadar,
-  onOpenUPIIntentModal,
+  onPay,
   onRefreshDashboard,
   familyId,
-  paidBy,
-  canPayOnline,
   canMarkPaid,
   payers,
 }: DashboardViewProps) {
@@ -91,11 +83,8 @@ export default function DashboardView({
     null,
   );
 
-  const paidByMember = paidBy
-    ? allBills.filter((b) => b.is_paid && b.paid_by_user_id === paidBy.user_id)
-    : null;
-  const bills = paidByMember ?? (filter === "soon" ? upcomingBills : allBills);
-  const totals = billTotals(paidByMember ?? allBills, Boolean(paidByMember));
+  const bills = filter === "soon" ? upcomingBills : allBills;
+  const totals = billTotals(allBills);
 
   return (
     <div className="space-y-4 px-4 pt-4 pb-24">
@@ -115,22 +104,16 @@ export default function DashboardView({
             <div className="font-semibold text-emerald-700">
               ₹{formatPaise(sum.paid)} paid
             </div>
-            {!paidByMember && (
-              <div className="text-sm text-gray-900">
-                ₹{formatPaise(sum.due)} due
-              </div>
-            )}
+            <div className="text-sm text-gray-900">
+              ₹{formatPaise(sum.due)} due
+            </div>
           </div>
         ))}
       </div>
 
       <div className="flex items-center justify-between">
         <h2 className="text-lg font-semibold">
-          {paidBy
-            ? `Paid by ${paidBy.display_name}`
-            : currentMode === "family"
-              ? "Family bills"
-              : "Bills due"}
+          {currentMode === "family" ? "Family bills" : "Bills due"}
         </h2>
         <button
           onClick={onOpenAddRadar}
@@ -141,7 +124,6 @@ export default function DashboardView({
         </button>
       </div>
 
-      {!paidBy && (
       <div className="inline-flex p-1 bg-gray-100 rounded-lg text-sm">
         {(
           [
@@ -162,15 +144,10 @@ export default function DashboardView({
           </button>
         ))}
       </div>
-      )}
 
       {bills.length === 0 ? (
         <div className="py-10 text-center text-sm text-gray-500 rounded-2xl border border-dashed border-gray-200">
-          {paidBy
-            ? `${paidBy.display_name} has not paid a family bill yet`
-            : filter === "soon"
-              ? "Nothing due this week"
-              : "No bills yet"}
+          {filter === "soon" ? "Nothing due this week" : "No bills yet"}
         </div>
       ) : (
         <ul className="space-y-2 lg:space-y-0 lg:grid lg:grid-cols-2 lg:gap-3">
@@ -196,14 +173,12 @@ export default function DashboardView({
 
               {!bill.is_paid && (
                 <div className="flex gap-2 mt-3">
-                  {canPayOnline && (
-                    <button
-                      onClick={() => onOpenUPIIntentModal(bill)}
-                      className="flex-1 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-sm font-medium transition"
-                    >
-                      Pay with UPI
-                    </button>
-                  )}
+                  <button
+                    onClick={() => onPay(bill)}
+                    className="flex-1 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-sm font-medium transition"
+                  >
+                    Pay with UPI
+                  </button>
                   {canMarkPaid && (
                     <button
                       onClick={() => setVerifyModalBill(bill)}

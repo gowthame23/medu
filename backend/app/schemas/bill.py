@@ -68,7 +68,7 @@ class UpcomingRadarDetailResponse(UpcomingRadarResponse):
 
 
 class FamilyMarkPaidRequest(StrictBaseModel):
-    # Only the family login sends this: which member paid.
+    # Only the family login sends this (to pay or mark paid): which member paid.
     paid_by_user_id: Optional[uuid.UUID] = None
 
 
