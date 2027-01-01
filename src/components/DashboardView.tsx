@@ -111,7 +111,7 @@ export default function DashboardView({
           {filter === "soon" ? "Nothing due this week" : "No bills yet"}
         </div>
       ) : (
-        <ul className="space-y-2">
+        <ul className="space-y-2 lg:space-y-0 lg:grid lg:grid-cols-2 lg:gap-3">
           {bills.map((bill) => (
             <li
               key={bill.id}

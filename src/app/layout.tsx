@@ -25,7 +25,7 @@ export default function RootLayout({
   return (
     <html lang="en" className="h-full antialiased">
       <body className="min-h-full flex flex-col items-center bg-emerald-50/60 text-gray-900">
-        <div className="w-full max-w-md min-h-screen bg-white sm:border-x sm:border-emerald-100 flex flex-col relative overflow-x-hidden">
+        <div className="w-full max-w-md lg:max-w-none min-h-screen bg-white sm:border-x sm:border-emerald-100 lg:border-0 flex flex-col relative overflow-x-hidden">
           <AuthProvider>{children}</AuthProvider>
         </div>
       </body>
