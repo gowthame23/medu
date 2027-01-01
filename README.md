@@ -6,7 +6,7 @@ Built with Next.js and FastAPI.
 
 ## Try it
 
-- App: https://mend-chi-sooty.vercel.app (the login page has Family, Parent and Partner buttons)
+- App: https://mend-chi-sooty.vercel.app (the login page has Family, Person 1 and Person 2 buttons)
 
 The free server sleeps when nobody uses it, so the first load can take about a minute. Online it runs in demo mode: test payments only, and the demo logins can't change their password.
 
@@ -15,8 +15,8 @@ The free server sleeps when nobody uses it, so the first load can take about a m
 | User | Email | Sees |
 | --- | --- | --- |
 | Family | demo.family@example.com | family bills only |
-| Parent | demo.parent@example.com | family bills, plus their own bills and loans |
-| Partner | demo.partner@example.com | family bills, plus their own bills, never the parent's |
+| Person 1 | demo.parent@example.com | family bills, plus their own bills and loans |
+| Person 2 | demo.partner@example.com | family bills, plus their own bills, never Person 1's |
 
 On your laptop, the password is whatever you set in `DEMO_PASSWORD`.
 

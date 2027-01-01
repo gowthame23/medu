@@ -63,14 +63,14 @@ export default function LoginPage() {
               <span>Try the demo</span>
             </div>
             <p className="mb-3">
-              One family login and two personal ones, all in the same family. No
-              real money moves.
+              One family. Family shows the shared bills. Person 1 and Person 2 also
+              have private ones. No real money moves.
             </p>
             <div className="grid grid-cols-3 gap-2">
               {[
                 ["Family", DEMO_FAMILY_EMAIL],
-                ["Parent", DEMO_EMAIL],
-                ["Partner", DEMO_PARTNER_EMAIL],
+                ["Person 1", DEMO_EMAIL],
+                ["Person 2", DEMO_PARTNER_EMAIL],
               ].map(([label, demoEmail]) => (
                 <button
                   key={label}

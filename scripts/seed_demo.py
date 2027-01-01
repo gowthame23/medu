@@ -26,9 +26,9 @@ import urllib.error
 import urllib.request
 from datetime import date, timedelta
 
-FAMILY = ("demo.family@example.com", "Demo Family")
-PARENT = ("demo.parent@example.com", "Demo Parent")
-PARTNER = ("demo.partner@example.com", "Demo Partner")
+FAMILY = ("demo.family@example.com", "Family")
+PARENT = ("demo.parent@example.com", "Person 1")
+PARTNER = ("demo.partner@example.com", "Person 2")
 
 
 class Api:
