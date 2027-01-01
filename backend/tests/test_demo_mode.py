@@ -81,3 +81,19 @@ async def test_demo_account_password_cannot_be_changed(client: AsyncClient, crea
         "/api/v1/auth/change-password", json=body, headers={**headers, "Authorization": f"Bearer {other_token}"}
     )
     assert res.status_code == 204
+
+
+@pytest.mark.asyncio
+async def test_family_account_has_no_private_space(client: AsyncClient, create_user_fixture):
+    _, family = await create_user_fixture("demo.family@example.com", "Demo Family")
+    _, person = await create_user_fixture("demo.parent@example.com", "Demo Parent")
+    as_family = {"Authorization": f"Bearer {family}"}
+    as_person = {"Authorization": f"Bearer {person}"}
+
+    for path in ("/api/v1/bills", "/api/v1/bills/radar", "/api/v1/loans"):
+        assert (await client.get(path, headers=as_family)).status_code == 403
+        assert (await client.get(path, headers=as_person)).status_code == 200
+
+    assert (await client.get("/api/v1/me", headers=as_family)).json()["has_private_space"] is False
+    assert (await client.get("/api/v1/me", headers=as_person)).json()["has_private_space"] is True
+

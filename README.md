@@ -6,16 +6,17 @@ Built with Next.js and FastAPI.
 
 ## Try it
 
-- App: https://mend-chi-sooty.vercel.app (the login page has a "Use demo account" button)
+- App: https://mend-chi-sooty.vercel.app (the login page has Family, Parent and Partner buttons)
 
 The free server sleeps when nobody uses it, so the first load can take about a minute. Online it runs in demo mode: test payments only, and the demo logins can't change their password.
 
-[DEPLOY.md](DEPLOY.md) explains how it is hosted (Vercel, Render and Neon). To try it on your laptop, run it (see below), then run `scripts/seed_demo.py`. That creates two users who share a household:
+[DEPLOY.md](DEPLOY.md) explains how it is hosted (Vercel, Render and Neon). To try it on your laptop, run it (see below), then run `scripts/seed_demo.py`. That creates three logins in one family:
 
 | User | Email | Sees |
 | --- | --- | --- |
+| Family | demo.family@example.com | family bills only |
 | Parent | demo.parent@example.com | family bills, plus their own bills and loans |
-| Partner | demo.partner@example.com | family bills only, never the parent's loans |
+| Partner | demo.partner@example.com | family bills, plus their own bills, never the parent's |
 
 On your laptop, the password is whatever you set in `DEMO_PASSWORD`.
 
@@ -74,7 +75,7 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:3000. To add the demo users:
+Open http://localhost:3000. To add the demo family:
 
 ```powershell
 $env:DEMO_PASSWORD = "ChooseAPassword123"
@@ -99,7 +100,7 @@ Two extra checks you can run by hand:
 
 GitHub Actions runs the backend tests on PostgreSQL 16 and builds, lints and type-checks the frontend on every push.
 
-Last run: 134 backend tests passed on SQLite and 135 on PostgreSQL 16. The browser test walks through signing up, verifying email, adding a bill and paying it, with no errors.
+Last run: 135 backend tests passed on SQLite (1 PostgreSQL-only test skipped). The browser test walks through signing up, verifying email, adding a bill and paying it, with no errors.
 
 ## Good to know
 

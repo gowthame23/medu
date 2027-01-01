@@ -88,3 +88,15 @@ def is_locked_demo_account(user: User) -> bool:
     return settings.APP_ENV == "demo" and user.email.lower() in {
         e.lower() for e in settings.DEMO_LOCKED_EMAILS
     }
+
+
+def is_family_only(user: User) -> bool:
+    """The demo's shared family login has no private space of its own."""
+    return user.email.lower() in {e.lower() for e in settings.DEMO_FAMILY_ONLY_EMAILS}
+
+
+async def require_private_space(
+    current_user: User = Depends(get_current_user),
+) -> None:
+    if is_family_only(current_user):
+        raise ForbiddenException("This account only has family bills.")

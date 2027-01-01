@@ -52,6 +52,7 @@ class UserResponse(StrictBaseModel):
     is_active: bool
     created_at: datetime
     email_verified: bool = False
+    has_private_space: bool = True
 
 
 class UserUpdateRequest(StrictBaseModel):

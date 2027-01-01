@@ -9,6 +9,9 @@ import { ArrowRight, Loader2, FlaskConical } from "lucide-react";
 // Set only on the public demo build. Next.js inlines NEXT_PUBLIC_* values at build time.
 const DEMO_EMAIL = process.env.NEXT_PUBLIC_DEMO_EMAIL;
 const DEMO_PASSWORD = process.env.NEXT_PUBLIC_DEMO_PASSWORD;
+// The other two logins of the same demo family (created by scripts/seed_demo.py).
+const DEMO_PARTNER_EMAIL = "demo.partner@example.com";
+const DEMO_FAMILY_EMAIL = "demo.family@example.com";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -59,22 +62,29 @@ export default function LoginPage() {
               <FlaskConical className="h-4 w-4" />
               <span>Try the demo</span>
             </div>
-            <p className="mb-2">Sample data. No real money moves.</p>
-            <p className="font-mono text-xs mb-3">
-              {DEMO_EMAIL}
-              <br />
-              {DEMO_PASSWORD}
+            <p className="mb-3">
+              One family login and two personal ones, all in the same family. No
+              real money moves.
             </p>
-            <button
-              type="button"
-              onClick={() => {
-                setEmail(DEMO_EMAIL);
-                setPassword(DEMO_PASSWORD);
-              }}
-              className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-medium rounded-lg transition"
-            >
-              Use demo account
-            </button>
+            <div className="grid grid-cols-3 gap-2">
+              {[
+                ["Family", DEMO_FAMILY_EMAIL],
+                ["Parent", DEMO_EMAIL],
+                ["Partner", DEMO_PARTNER_EMAIL],
+              ].map(([label, demoEmail]) => (
+                <button
+                  key={label}
+                  type="button"
+                  onClick={() => {
+                    setEmail(demoEmail);
+                    setPassword(DEMO_PASSWORD);
+                  }}
+                  className="py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-medium rounded-lg transition"
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
           </div>
         )}
         <div className="bg-white px-6 py-6 border border-gray-100 shadow-sm rounded-2xl">

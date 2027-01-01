@@ -47,7 +47,7 @@ The shared demo logins cannot have their password changed (`DEMO_LOCKED_EMAILS`)
    ```
    DEMO_PASSWORD='<the same demo password>' python scripts/seed_demo.py --base-url https://<your-vercel-domain>
    ```
-   It creates two demo users in one family, shared bills, the parent's private bills and loans, and one friend loan that is past its return date. Running it again adds nothing unless you pass `--force`.
+   It creates three demo logins in one family (a family login and two personal ones), shared bills, private bills and loans for the parent (one friend loan is past its return date) and one private bill for the partner. The family login has no private space (`DEMO_FAMILY_ONLY_EMAILS`). Running it again adds only a missing login or partner bill unless you pass `--force`.
 
 ## Things to know
 

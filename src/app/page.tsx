@@ -35,9 +35,12 @@ export default function Home() {
   const { user, loading, logout, refreshUser } = useAuth();
 
   // "individual" shows my own bills and loans; "family" shows shared bills.
-  const [currentMode, setCurrentMode] = useState<"individual" | "family">(
+  const [selectedMode, setCurrentMode] = useState<"individual" | "family">(
     "individual",
   );
+  // The family's main account has no private space, so it is always in family mode.
+  const familyOnly = user?.has_private_space === false;
+  const currentMode = familyOnly ? "family" : selectedMode;
   const [activeTab, setActiveTab] = useState<"dashboard" | "vault">(
     "dashboard",
   );
@@ -199,7 +202,7 @@ export default function Home() {
   const unpaidCount = upcomingBills.filter((b) => !b.is_paid).length;
 
   return (
-    <div className="flex-1 flex flex-col min-h-screen bg-white relative pb-16">
+    <div className="flex-1 flex flex-col min-h-screen bg-white relative pb-16 lg:pb-0 lg:pl-64">
       <MobileHeader
         currentMode={currentMode}
         onSwitchMode={(mode) => {
@@ -208,9 +211,11 @@ export default function Home() {
           if (mode === "family") setActiveTab("dashboard");
         }}
         user={user}
+        familyOnly={familyOnly}
         onLogout={logout}
       />
 
+      <div className="flex-1 flex flex-col w-full lg:max-w-4xl lg:mx-auto lg:py-4">
       <VerificationBanner user={user} onRefreshUser={refreshUser} />
       <OverdueBanner refreshTrigger={refreshTrigger} />
 
@@ -272,12 +277,14 @@ export default function Home() {
           />
         )}
       </main>
+      </div>
 
       <MobileNavBar
         currentMode={currentMode}
         activeTab={activeTab}
         setActiveTab={setActiveTab}
         unpaidCount={unpaidCount}
+        familyOnly={familyOnly}
       />
 
       <AddRadarModal

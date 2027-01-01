@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, Header, Query, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
-from app.core.deps import get_current_user
+from app.core.deps import get_current_user, require_private_space
 from app.core.rate_limit import get_client_ip
 from app.models.user import User
 from app.services.bill import BillService
@@ -17,7 +17,10 @@ from app.schemas.bill import (
 )
 from app.schemas.payment import PaymentResponse
 
-router = APIRouter(prefix="/bills", tags=["Personal Bills"])
+router = APIRouter(
+    prefix="/bills", tags=["Personal Bills"],
+    dependencies=[Depends(require_private_space)],
+)
 
 
 @router.get("", response_model=List[UpcomingRadarResponse])

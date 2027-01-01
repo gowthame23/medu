@@ -85,6 +85,9 @@ class Settings(BaseSettings):
     # visitor cannot lock everyone else out. Only used when APP_ENV is "demo".
     DEMO_LOCKED_EMAILS: List[str] = []
 
+    # The demo's shared family login. It sees family bills only: no private bills or loans.
+    DEMO_FAMILY_ONLY_EMAILS: List[str] = ["demo.family@example.com"]
+
     @property
     def is_hosted(self) -> bool:
         """True when the app is reachable from the internet (demo or production)."""

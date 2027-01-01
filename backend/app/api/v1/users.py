@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
-from app.core.deps import get_current_user, is_locked_demo_account
+from app.core.deps import get_current_user, is_family_only, is_locked_demo_account
 from app.core.errors import ForbiddenException
 from app.models.user import User
 from app.repositories.user import UserRepository
@@ -13,7 +13,9 @@ router = APIRouter(prefix="/me", tags=["User Profile"])
 
 @router.get("", response_model=UserResponse)
 async def get_me(current_user: User = Depends(get_current_user)):
-    return UserResponse.model_validate(current_user)
+    profile = UserResponse.model_validate(current_user)
+    profile.has_private_space = not is_family_only(current_user)
+    return profile
 
 
 @router.patch("", response_model=UserResponse)

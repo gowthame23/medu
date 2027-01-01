@@ -138,6 +138,7 @@ export interface UserProfile {
   is_active: boolean;
   created_at: string;
   email_verified: boolean;
+  has_private_space?: boolean;
 }
 
 export interface NotificationItem {

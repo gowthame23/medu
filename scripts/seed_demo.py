@@ -7,7 +7,8 @@ Usage:
     DEMO_PASSWORD='...' python scripts/seed_demo.py --base-url https://your-app.vercel.app
 
 Creates (only if the demo parent has no family yet, unless --force):
-  - two demo users, a parent and a partner, in one family group
+  - three demo logins in one family group: a shared family login (family bills only)
+    and two personal ones, parent and partner
   - shared family bills (electricity, broadband, rent, water, streaming)
   - the parent's private bills and loans (never visible to the partner)
   - one friend loan the parent lent, already past its return date
@@ -25,6 +26,7 @@ import urllib.error
 import urllib.request
 from datetime import date, timedelta
 
+FAMILY = ("demo.family@example.com", "Demo Family")
 PARENT = ("demo.parent@example.com", "Demo Parent")
 PARTNER = ("demo.partner@example.com", "Demo Partner")
 
@@ -74,19 +76,43 @@ def main() -> None:
     api = Api(args.base_url, args.origin or args.base_url)
     today = date.today()
 
+    family_login = api.register_and_login(*FAMILY, password)
     parent = api.register_and_login(*PARENT, password)
     partner = api.register_and_login(*PARTNER, password)
     print("Demo users ready.")
 
     families = api.call("GET", "/families", token=parent)
-    if families and not args.force:
-        print("The demo family already exists; nothing added. Use --force to add more data.")
+    seeded = bool(families)
+    if not seeded:
+        families = [api.call("POST", "/families", {"group_name": "Demo Household"}, token=parent)]
+    fid = families[0]["id"]
+
+    # Also runs on an existing demo, so a login added later still joins.
+    for (email, name), token in ((PARTNER, partner), (FAMILY, family_login)):
+        if any(f["id"] == fid for f in api.call("GET", "/families", token=token)):
+            continue
+        invite = api.call("POST", f"/families/{fid}/invitations", {"email": email}, token=parent)
+        api.call("POST", "/invitations/accept", {"token": invite["invite_token"]}, token=token)
+        print(f"{name} joined the family.")
+
+    # The partner's private bill, so each personal login has something of its own.
+    if not api.call("GET", "/bills", token=partner):
+        api.call(
+            "POST",
+            "/bills",
+            {
+                "title": "Phone recharge",
+                "amount": money(299),
+                "due_date": (today + timedelta(days=1)).isoformat(),
+                "category": "telecom",
+                "recurrence_interval": "MONTHLY",
+            },
+            token=partner,
+        )
+
+    if seeded and not args.force:
+        print("The demo family already has its sample data; nothing else added.")
         return
-    family = api.call("POST", "/families", {"group_name": "Demo Household"}, token=parent)
-    fid = family["id"]
-    invite = api.call("POST", f"/families/{fid}/invitations", {"email": PARTNER[0]}, token=parent)
-    api.call("POST", "/invitations/accept", {"token": invite["invite_token"]}, token=partner)
-    print("Family group created and partner joined.")
 
     shared_bills = [
         ("Electricity", 2450, 3, "utility", "MONTHLY"),
@@ -161,7 +187,7 @@ def main() -> None:
         token=parent,
     )
     print("Added one friend loan.")
-    print(f"Done. Log in as {PARENT[0]} or {PARTNER[0]}.")
+    print(f"Done. Log in as {FAMILY[0]}, {PARENT[0]} or {PARTNER[0]}.")
 
 
 if __name__ == "__main__":

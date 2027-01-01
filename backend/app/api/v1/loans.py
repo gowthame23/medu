@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, Query, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
-from app.core.deps import get_current_user
+from app.core.deps import get_current_user, require_private_space
 from app.core.rate_limit import get_client_ip
 from app.models.user import User
 from app.services.liability import LiabilityService
@@ -27,7 +27,10 @@ from app.schemas.liability import (
     LoanSettlementResponse,
 )
 
-router = APIRouter(prefix="/loans", tags=["Liabilities Vault (100% Private)"])
+router = APIRouter(
+    prefix="/loans", tags=["Liabilities Vault (100% Private)"],
+    dependencies=[Depends(require_private_space)],
+)
 
 
 @router.get("", response_model=List[LoanResponse])
