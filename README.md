@@ -29,6 +29,8 @@ On your laptop, the password is whatever you set in `DEMO_PASSWORD`.
 - Keeps track of monthly, yearly and one-time bills, shows what is due this week, and marks late bills as overdue.
 - A "Me / Family" switch. Family bills are shared through an invite link. Your own bills and loans stay private.
 - Pays bills through a test-mode UPI flow. A bill can never be paid twice, even if you tap twice.
+- Family bills show who paid, online or offline. Pick a name to see that member's payments, with totals for this month and all time.
+- In the demo, the Family login records payments made outside Mend and must choose who paid; members pay online.
 - Bank loans: EMI, interest per day, and how much you save by paying extra early.
 - Money lent to friends, with an optional late fee you can charge or let go.
 
@@ -100,7 +102,7 @@ Two extra checks you can run by hand:
 
 GitHub Actions runs the backend tests on PostgreSQL 16 and builds, lints and type-checks the frontend on every push.
 
-Last run: 135 backend tests passed on SQLite (1 PostgreSQL-only test skipped). The browser test walks through signing up, verifying email, adding a bill and paying it, with no errors.
+Last run: 137 backend tests passed on SQLite (1 PostgreSQL-only test skipped). The browser test walks through signing up, verifying email, adding a bill and paying it, with no errors.
 
 ## Good to know
 

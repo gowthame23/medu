@@ -44,6 +44,7 @@ class BillService:
             "is_paid": is_paid,
             "paid_at": bill.paid_at,
             "created_at": bill.created_at,
+            "paid_by_user_id": payment.paid_by_user_id if payment else None,
             "paid_by_display_name": payment.paid_by_display_name_snapshot
             if payment
             else None,
@@ -160,6 +161,7 @@ class BillService:
         family_group_id: uuid.UUID,
         bill_id: uuid.UUID,
         user: User,
+        paid_by: Optional[User] = None,
         ip_address: Optional[str] = None,
     ) -> UpcomingRadarResponse:
         from app.services.payment import PaymentService
@@ -168,6 +170,7 @@ class BillService:
         updated = await payment_service.settle_self_reported_payment(
             bill_id=bill_id,
             payer=user,
+            paid_by=paid_by,
             family_group_id=family_group_id,
             ip_address=ip_address,
         )

@@ -4,7 +4,9 @@ from fastapi import APIRouter, Depends, Header, Query, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
-from app.core.deps import require_family_member, require_family_admin
+from app.core.deps import require_family_member, require_family_admin, is_family_only
+from app.core.errors import ForbiddenException, ValidationException
+from app.repositories.family import FamilyRepository
 from app.core.rate_limit import get_client_ip
 from app.models.user import User
 from app.models.family import FamilyMember
@@ -15,6 +17,7 @@ from app.schemas.bill import (
     UpcomingRadarUpdateRequest,
     UpcomingRadarResponse,
     UpcomingRadarDetailResponse,
+    FamilyMarkPaidRequest,
     MockBBPSFetchRequest,
     FetchedBillResponse,
 )
@@ -125,6 +128,9 @@ async def pay_family_bill(
     db: AsyncSession = Depends(get_db),
 ):
     payer, _ = auth_data
+    if is_family_only(payer):
+        # A shared login cannot tell who paid; it uses "mark paid" and picks a name.
+        raise ForbiddenException("The family login cannot pay online. Use Mark paid.")
     if not idempotency_key:
         idempotency_key = f"key_{uuid.uuid4().hex}"
 
@@ -144,14 +150,42 @@ async def mark_family_bill_paid(
     id: uuid.UUID,
     bid: uuid.UUID,
     request: Request,
+    data: Optional[FamilyMarkPaidRequest] = None,
     auth_data: Tuple[User, FamilyMember] = Depends(require_family_member),
     db: AsyncSession = Depends(get_db),
 ):
-    payer, _ = auth_data
+    """Records a payment made outside Mend.
+
+    In a family with a shared family login, only that login records these and it
+    names the member who paid. Other families: a member records their own.
+    """
+    user, _ = auth_data
+    paid_by_id = data.paid_by_user_id if data else None
+    members = await FamilyRepository(db).get_group_members(id)
+    people = {u.id: u for _, u in members if not is_family_only(u)}
+
+    if is_family_only(user):
+        if paid_by_id not in people:
+            raise ValidationException(
+                "Choose the family member who paid.", code="PAYER_REQUIRED"
+            )
+        paid_by = people[paid_by_id]
+    else:
+        if len(people) < len(members):
+            raise ForbiddenException(
+                "Tell the family login: it records payments made outside Mend."
+            )
+        if paid_by_id not in (None, user.id):
+            raise ForbiddenException("You can only record your own payment.")
+        paid_by = user
+
     service = BillService(db)
-    ip_addr = get_client_ip(request)
     return await service.mark_family_bill_paid(
-        family_group_id=id, bill_id=bid, user=payer, ip_address=ip_addr
+        family_group_id=id,
+        bill_id=bid,
+        user=user,
+        paid_by=paid_by,
+        ip_address=get_client_ip(request),
     )
 
 

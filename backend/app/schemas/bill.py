@@ -58,12 +58,18 @@ class UpcomingRadarResponse(StrictBaseModel):
     created_at: datetime
 
     # Attributions
+    paid_by_user_id: Optional[uuid.UUID] = None
     paid_by_display_name: Optional[str] = None
     payment_reference: Optional[str] = None
 
 
 class UpcomingRadarDetailResponse(UpcomingRadarResponse):
     consumer_number_full: Optional[str] = None
+
+
+class FamilyMarkPaidRequest(StrictBaseModel):
+    # Only the family login sends this: which member paid.
+    paid_by_user_id: Optional[uuid.UUID] = None
 
 
 class MockBBPSFetchRequest(StrictBaseModel):

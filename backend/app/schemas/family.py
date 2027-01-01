@@ -39,6 +39,7 @@ class FamilyMemberResponse(StrictBaseModel):
     display_name: str
     role: str
     joined_at: datetime
+    is_family_account: bool = False
 
 
 class FamilyGroupResponse(StrictBaseModel):

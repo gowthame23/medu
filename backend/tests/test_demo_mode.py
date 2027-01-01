@@ -97,3 +97,47 @@ async def test_family_account_has_no_private_space(client: AsyncClient, create_u
     assert (await client.get("/api/v1/me", headers=as_family)).json()["has_private_space"] is False
     assert (await client.get("/api/v1/me", headers=as_person)).json()["has_private_space"] is True
 
+
+@pytest.mark.asyncio
+async def test_family_bill_says_who_paid_it(client: AsyncClient, create_user_fixture):
+    user, token = await create_user_fixture("payer@example.com", "Payer")
+    headers = {"Authorization": f"Bearer {token}"}
+    family = (await client.post("/api/v1/families", json={"group_name": "Home"}, headers=headers)).json()
+    bills = f"/api/v1/families/{family['id']}/bills"
+    body = {"title": "Water", "amount": "420.00", "due_date": "2027-01-15"}
+    bill = (await client.post(bills, json=body, headers=headers)).json()
+    assert bill["paid_by_user_id"] is None
+
+    res = await client.post(f"{bills}/{bill['id']}/mark-paid", headers=headers)
+    assert res.status_code == 200
+    assert res.json()["paid_by_user_id"] == str(user.id)
+
+
+@pytest.mark.asyncio
+async def test_family_login_records_who_paid_offline(client: AsyncClient, create_user_fixture):
+    _, admin = await create_user_fixture("one@example.com", "Person 1")
+    family_user, family = await create_user_fixture("demo.family@example.com", "Family")
+    one = {"Authorization": f"Bearer {admin}"}
+    shared = {"Authorization": f"Bearer {family}"}
+
+    group = (await client.post("/api/v1/families", json={"group_name": "Home"}, headers=one)).json()
+    base = f"/api/v1/families/{group['id']}"
+    invite = (await client.post(f"{base}/invitations", json={"email": "demo.family@example.com"}, headers=one)).json()
+    await client.post("/api/v1/invitations/accept", json={"token": invite["invite_token"]}, headers=shared)
+    body = {"title": "Water", "amount": "420.00", "due_date": "2027-01-15"}
+    bill = f"{base}/bills/{(await client.post(f'{base}/bills', json=body, headers=one)).json()['id']}"
+    members = (await client.get(f"{base}/members", headers=one)).json()
+    person_id = next(m["user_id"] for m in members if not m["is_family_account"])
+
+    # A member cannot record offline payments; the family login cannot pay online.
+    assert (await client.post(f"{bill}/mark-paid", headers=one)).status_code == 403
+    assert (await client.post(f"{bill}/pay", headers=shared)).status_code == 403
+    # The family login must name a person, not itself.
+    assert (await client.post(f"{bill}/mark-paid", headers=shared)).status_code == 422
+    own = {"paid_by_user_id": str(family_user.id)}
+    assert (await client.post(f"{bill}/mark-paid", json=own, headers=shared)).status_code == 422
+
+    res = await client.post(f"{bill}/mark-paid", json={"paid_by_user_id": person_id}, headers=shared)
+    assert res.status_code == 200
+    assert res.json()["paid_by_user_id"] == person_id
+    assert res.json()["paid_by_display_name"] == "Person 1 (Self-Reported)"

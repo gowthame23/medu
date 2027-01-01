@@ -167,6 +167,7 @@ export interface BillRadarItem {
   recurrence_interval: string;
   is_paid: boolean;
   paid_at?: string | null;
+  paid_by_user_id?: string | null;
   created_at: string;
   paid_by_display_name?: string | null;
   payment_reference?: string | null;
@@ -188,6 +189,7 @@ export interface FamilyMember {
   email: string;
   role: "ADMIN" | "MEMBER";
   joined_at: string;
+  is_family_account?: boolean;
 }
 
 export type LoanDirection = "BORROWED" | "LENT";
@@ -398,11 +400,14 @@ export const api = {
         method: "POST",
         headers: { "Idempotency-Key": idempotencyKey },
       }),
-    markBillPaid: (familyId: string, billId: string) =>
+    markBillPaid: (familyId: string, billId: string,
+      paidByUserId?: string,
+    ) =>
       apiClient<BillRadarItem>(
         `/families/${familyId}/bills/${billId}/mark-paid`,
         {
           method: "POST",
+          body: JSON.stringify({ paid_by_user_id: paidByUserId ?? null }),
         },
       ),
     deleteBill: (familyId: string, billId: string) =>

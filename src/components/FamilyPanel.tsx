@@ -1,12 +1,15 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import { Copy, Check, Loader2 } from "lucide-react";
 import { api, FamilyGroup, FamilyMember } from "@/lib/api";
 import { inputClass, errorBox } from "@/components/formStyles";
 
 interface FamilyPanelProps {
   family: FamilyGroup;
+  members: FamilyMember[];
+  selectedMemberId: string | null;
+  onSelectMember: (userId: string | null) => void;
 }
 
 /**
@@ -14,8 +17,12 @@ interface FamilyPanelProps {
  * invite email itself: it makes a link that only works for that email address,
  * and the admin shares it however they like.
  */
-export default function FamilyPanel({ family }: FamilyPanelProps) {
-  const [members, setMembers] = useState<FamilyMember[]>([]);
+export default function FamilyPanel({
+  family,
+  members,
+  selectedMemberId,
+  onSelectMember,
+}: FamilyPanelProps) {
   const [email, setEmail] = useState("");
   const [link, setLink] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -23,17 +30,6 @@ export default function FamilyPanel({ family }: FamilyPanelProps) {
   const [copied, setCopied] = useState(false);
 
   const isAdmin = family.my_role === "ADMIN";
-
-  useEffect(() => {
-    let active = true;
-    api.families
-      .listMembers(family.id)
-      .then((m) => active && setMembers(m))
-      .catch(() => active && setMembers([]));
-    return () => {
-      active = false;
-    };
-  }, [family.id]);
 
   const handleInvite = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -71,10 +67,35 @@ export default function FamilyPanel({ family }: FamilyPanelProps) {
     <div className="mx-4 mt-4 p-4 rounded-2xl bg-emerald-50/60 border border-emerald-100 space-y-3">
       <div>
         <div className="font-semibold">{family.group_name}</div>
-        <div className="text-sm text-gray-600" data-testid="family-members">
-          {members.length > 0
-            ? members.map((m) => m.display_name).join(", ")
-            : `${family.member_count} member${family.member_count === 1 ? "" : "s"}`}
+        {/* Wide screens list the names in the sidebar instead. */}
+        <div
+          className="mt-2 flex flex-wrap gap-2 lg:hidden"
+          data-testid="family-members"
+        >
+          {members.length === 0 && (
+            <span className="text-sm text-gray-600">
+              {family.member_count} member{family.member_count === 1 ? "" : "s"}
+            </span>
+          )}
+          {members.map((m) => (
+            <button
+              key={m.user_id}
+              type="button"
+              aria-pressed={selectedMemberId === m.user_id}
+              onClick={() =>
+                onSelectMember(
+                  selectedMemberId === m.user_id ? null : m.user_id,
+                )
+              }
+              className={`px-3 py-1 rounded-full text-sm transition ${
+                selectedMemberId === m.user_id
+                  ? "bg-emerald-600 text-white"
+                  : "bg-white border border-emerald-100 text-emerald-800"
+              }`}
+            >
+              {m.display_name}
+            </button>
+          ))}
         </div>
       </div>
 

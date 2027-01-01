@@ -263,7 +263,11 @@ class PaymentService:
         payer: User,
         family_group_id: Optional[uuid.UUID] = None,
         ip_address: Optional[str] = None,
+        paid_by: Optional[User] = None,
     ) -> UpcomingRadar:
+        # `payer` is who is recording this; `paid_by` is who paid (same unless
+        # the family login records it for a member).
+        paid_by = paid_by or payer
         # Gating check: verification requirements for mark-paid
         if (
             settings.REQUIRE_EMAIL_VERIFICATION_FOR_PAYMENTS
@@ -318,11 +322,11 @@ class PaymentService:
         # 5. Insert PaymentTransaction (verified_timestamp is None!)
         txn = PaymentTransaction(
             bill_id=bill.id,
-            paid_by_user_id=payer.id,
+            paid_by_user_id=paid_by.id,
             amount=bill.amount,
             idempotency_key=f"self_reported_{uuid.uuid4().hex}",
             status="SUCCESS",
-            paid_by_display_name_snapshot=f"{payer.display_name} (Self-Reported)",
+            paid_by_display_name_snapshot=f"{paid_by.display_name} (Self-Reported)",
             payment_reference=f"SELF_REPORTED_{uuid.uuid4().hex[:12].upper()}",
             provider="SELF_REPORTED_OFFLINE",
             expires_at=now,
@@ -347,8 +351,8 @@ class PaymentService:
                 "bill_id": str(bill.id),
                 "bill_title": bill.title,
                 "amount": f"{bill.amount:.2f}",
-                "payer_id": str(payer.id),
-                "payer_name": payer.display_name,
+                "payer_id": str(paid_by.id),
+                "payer_name": paid_by.display_name,
                 "self_reported": True,
                 "family_group_id": str(family_group_id) if family_group_id else None,
             },

@@ -4,6 +4,7 @@ from typing import Optional, List
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import generate_secure_token, hash_token, hash_audit_email
+from app.core.deps import is_family_only
 from app.core.errors import (
     ConflictException,
     ForbiddenException,
@@ -98,6 +99,7 @@ class FamilyService:
                     display_name=user.display_name,
                     role=member.role,
                     joined_at=member.joined_at,
+                    is_family_account=is_family_only(user),
                 )
             )
         return result

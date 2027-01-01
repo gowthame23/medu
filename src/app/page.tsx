@@ -13,10 +13,27 @@ import UPIIntentModal from "@/components/UPIIntentModal";
 import VerificationBanner from "@/components/VerificationBanner";
 import OverdueBanner from "@/components/OverdueBanner";
 import FamilyPanel from "@/components/FamilyPanel";
-import { api, BillRadarItem, LoanItem, FamilyGroup } from "@/lib/api";
+import {
+  api,
+  BillRadarItem,
+  LoanItem,
+  FamilyGroup,
+  FamilyMember,
+} from "@/lib/api";
 import { Loader2 } from "lucide-react";
 
 const INVITE_KEY = "mend_pending_invite";
+const REFRESH_MS = 15_000;
+
+/** Every bill of a family, page by page, so the totals include all of them. */
+async function listAllFamilyBills(familyId: string) {
+  const bills: BillRadarItem[] = [];
+  for (;;) {
+    const page = await api.families.listBills(familyId, 200, bills.length);
+    bills.push(...page);
+    if (page.length < 200) return bills;
+  }
+}
 
 /** An invite link is /?invite=<token>. Keep the token across the login redirect. */
 function takeInviteFromUrl() {
@@ -51,6 +68,20 @@ export default function Home() {
     familyGroups.find((g) => g.id === activeFamilyId) ||
     familyGroups[0] ||
     null;
+  const [members, setMembers] = useState<FamilyMember[]>([]);
+  // A picked name shows the bills that member paid.
+  const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
+  // The shared family login is not a person, so it is not listed as a payer.
+  const shownMembers =
+    currentMode === "family"
+      ? members.filter((m) => !m.is_family_account)
+      : [];
+  // With a family login, it alone records offline payments and it cannot pay
+  // online, so every payment has one known payer.
+  const hasFamilyLogin =
+    currentMode === "family" && members.some((m) => m.is_family_account);
+  const selectedMember =
+    shownMembers.find((m) => m.user_id === selectedMemberId) || null;
   const [inviteMessage, setInviteMessage] = useState<{
     text: string;
     ok: boolean;
@@ -72,6 +103,8 @@ export default function Home() {
   const clearBills = () => {
     setUpcomingBills([]);
     setAllBills([]);
+    setMembers([]);
+    setSelectedMemberId(null);
   };
 
   const refreshDashboard = useCallback(() => {
@@ -81,6 +114,19 @@ export default function Home() {
   useEffect(() => {
     takeInviteFromUrl();
   }, []);
+
+  // Pick up other people's changes: every few seconds, and on coming back to the tab.
+  useEffect(() => {
+    const refreshIfVisible = () => {
+      if (document.visibilityState === "visible") refreshDashboard();
+    };
+    const timer = setInterval(refreshIfVisible, REFRESH_MS);
+    document.addEventListener("visibilitychange", refreshIfVisible);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", refreshIfVisible);
+    };
+  }, [refreshDashboard]);
 
   useEffect(() => {
     if (!loading && !user) {
@@ -166,13 +212,15 @@ export default function Home() {
         } else {
           if (isMounted) setLoans([]);
           if (activeFamily) {
-            const [soon, all] = await Promise.all([
+            const [soon, all, people] = await Promise.all([
               api.families.getRadar(activeFamily.id, 7),
-              api.families.listBills(activeFamily.id),
+              listAllFamilyBills(activeFamily.id),
+              api.families.listMembers(activeFamily.id),
             ]);
             if (isMounted) {
               setUpcomingBills(soon);
               setAllBills(all);
+              setMembers(people);
             }
           } else if (isMounted) {
             setUpcomingBills([]);
@@ -255,7 +303,13 @@ export default function Home() {
       )}
 
       {currentMode === "family" && activeFamily && (
-        <FamilyPanel family={activeFamily} />
+        <FamilyPanel
+          key={activeFamily.id}
+          family={activeFamily}
+          members={shownMembers}
+          selectedMemberId={selectedMemberId}
+          onSelectMember={setSelectedMemberId}
+        />
       )}
 
       <main className="flex-1">
@@ -268,6 +322,10 @@ export default function Home() {
             onOpenUPIIntentModal={(bill) => setSelectedUPIBill(bill)}
             onRefreshDashboard={refreshDashboard}
             familyId={activeFamily?.id}
+            paidBy={selectedMember}
+            canPayOnline={!familyOnly}
+            canMarkPaid={!hasFamilyLogin || familyOnly}
+            payers={familyOnly ? shownMembers : undefined}
           />
         ) : (
           <LiabilitiesVaultView
@@ -285,6 +343,9 @@ export default function Home() {
         setActiveTab={setActiveTab}
         unpaidCount={unpaidCount}
         familyOnly={familyOnly}
+        members={shownMembers}
+        selectedMemberId={selectedMemberId}
+        onSelectMember={setSelectedMemberId}
       />
 
       <AddRadarModal
