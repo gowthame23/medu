@@ -11,6 +11,7 @@ from app.models.liability import (
     LoanPrepayment,
     LoanSettlement,
 )
+from app.models.user import User
 
 
 class LiabilityRepository:
@@ -194,6 +195,10 @@ class LiabilityRepository:
         await self.db.commit()
         return result.rowcount > 0
 
+    async def get_user_timezone(self, user_id: uuid.UUID) -> Optional[str]:
+        res = await self.db.execute(select(User.timezone).where(User.id == user_id))
+        return res.scalar_one_or_none()
+
     # Settlements
     async def lock_loan(self, user_id: uuid.UUID, loan_id: uuid.UUID) -> Optional[LiabilitiesVault]:
         """Owner's loan with a row lock (PostgreSQL), so two EMI taps run one after the other."""
@@ -233,6 +238,14 @@ class LiabilityRepository:
             select(LoanSettlement.id).where(LoanSettlement.loan_id == loan_id)
         )
         return res.scalar_one_or_none() is not None
+
+    async def get_settlement_by_loan_id(
+        self, loan_id: uuid.UUID
+    ) -> Optional[LoanSettlement]:
+        res = await self.db.execute(
+            select(LoanSettlement).where(LoanSettlement.loan_id == loan_id)
+        )
+        return res.scalar_one_or_none()
 
     async def settled_loan_ids(self, loan_ids: List[uuid.UUID]) -> Set[uuid.UUID]:
         if not loan_ids:

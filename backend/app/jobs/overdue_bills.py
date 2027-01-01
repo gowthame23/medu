@@ -26,6 +26,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.dates import local_today, resolve_user_timezone
 from app.models.bill import UpcomingRadar
 from app.models.family import FamilyGroup, FamilyMember
 from app.models.notification import Notification
@@ -34,15 +35,6 @@ from app.models.user import User
 
 logger = logging.getLogger(__name__)
 
-
-def resolve_user_timezone(tz_name: Optional[str]) -> zoneinfo.ZoneInfo:
-    """IANA timezone for a user or family; Asia/Kolkata if missing or invalid."""
-    if not tz_name:
-        return zoneinfo.ZoneInfo("Asia/Kolkata")
-    try:
-        return zoneinfo.ZoneInfo(tz_name)
-    except Exception:
-        return zoneinfo.ZoneInfo("Asia/Kolkata")
 
 OVERDUE_TITLE = "Bill overdue"
 
@@ -74,7 +66,7 @@ async def _local_today(
                     )
                 )
             ).scalar_one_or_none()
-    return now_utc.astimezone(resolve_user_timezone(tz_cache[key])).date()
+    return local_today(tz_cache[key], now_utc)
 
 
 async def _recipients(session: AsyncSession, bill: UpcomingRadar) -> List[uuid.UUID]:

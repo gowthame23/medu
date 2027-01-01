@@ -280,11 +280,48 @@ async def test_settlement_refusals(client: AsyncClient, create_user_fixture):
 
 
 @pytest.mark.asyncio
+async def test_get_settlement_returns_saved_details_and_enforces_owner(
+    client: AsyncClient, create_user_fixture
+):
+    owner = await _headers(create_user_fixture, "lend_get_owner@test.com")
+    other = await _headers(create_user_fixture, "lend_get_other@test.com")
+    loan = await _lend(client, owner)
+
+    # Not settled yet -> 404
+    assert (await client.get(f"/api/v1/loans/{loan['id']}/settlement", headers=owner)).status_code == 404
+
+    settled = await _settle(
+        client, owner, loan["id"], waived_fee="300.00", note="Friend discount"
+    )
+    assert settled.status_code == 201
+    expected = settled.json()
+
+    fetched = await client.get(f"/api/v1/loans/{loan['id']}/settlement", headers=owner)
+    assert fetched.status_code == 200
+    data = fetched.json()
+    assert data == expected
+    assert data["calculated_late_fee"] == "500.00"
+    assert data["waived_fee"] == "300.00"
+    assert data["charged_late_fee"] == "200.00"
+    assert data["total_collected"] == "10200.00"
+    assert data["note"] == "Friend discount"
+    assert "Reduced for you ₹300.00" in data["summary_text"]
+
+    # Another user always gets 404
+    assert (await client.get(f"/api/v1/loans/{loan['id']}/settlement", headers=other)).status_code == 404
+
+    # Deleting the loan hides the settlement too -> 404
+    assert (await client.delete(f"/api/v1/loans/{loan['id']}", headers=owner)).status_code == 204
+    assert (await client.get(f"/api/v1/loans/{loan['id']}/settlement", headers=owner)).status_code == 404
+
+
+@pytest.mark.asyncio
 async def test_cannot_settle_someone_elses_loan(client: AsyncClient, create_user_fixture):
     owner = await _headers(create_user_fixture, "lend_owner@test.com")
     other = await _headers(create_user_fixture, "lend_other@test.com")
     loan = await _lend(client, owner)
     assert (await _settle(client, other, loan["id"])).status_code == 404
+    assert (await client.get(f"/api/v1/loans/{loan['id']}/settlement", headers=other)).status_code == 404
     preview = await client.get(
         f"/api/v1/loans/{loan['id']}/settlement-preview?paid_date=2026-03-06",
         headers=other,

@@ -51,18 +51,33 @@ async def test_permission_matrix_and_privacy_isolation(
 
     # MATRIX CHECK: Family Bill Creation
     # Admin -> 201
-    # Member -> 403 Forbidden (knows group exists)
+    # Member -> 201 (any family member can add a shared bill)
     # Outsider -> 404 Not Found (NEVER 403, group existence hidden!)
     member_bill_create = await client.post(
         f"/api/v1/families/{group_id}/bills",
         json={
-            "title": "Unauthorized Bill",
+            "title": "Member Added Bill",
             "amount": "500.00",
             "due_date": "2026-11-20",
         },
         headers=member_headers,
     )
-    assert member_bill_create.status_code == 403
+    assert member_bill_create.status_code == 201
+
+    # Editing and deleting stay admin-only; outsiders still get 404
+    assert (
+        await client.patch(
+            f"/api/v1/families/{group_id}/bills/{bill_id}",
+            json={"title": "Edited by Member"},
+            headers=member_headers,
+        )
+    ).status_code == 403
+    assert (
+        await client.delete(
+            f"/api/v1/families/{group_id}/bills/{bill_id}",
+            headers=member_headers,
+        )
+    ).status_code == 403
 
     outsider_bill_create = await client.post(
         f"/api/v1/families/{group_id}/bills",

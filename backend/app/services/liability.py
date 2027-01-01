@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from sqlalchemy.exc import IntegrityError
 
+from app.core.dates import local_today
 from app.core.errors import (
     ConflictException,
     ResourceNotFoundException,
@@ -289,6 +290,9 @@ class LiabilityService:
         self.liability_repo = LiabilityRepository(db)
         self.audit_repo = AuditRepository(db)
 
+    async def _user_today(self, user_id: uuid.UUID) -> date:
+        return local_today(await self.liability_repo.get_user_timezone(user_id))
+
     async def create_loan(
         self,
         user_id: uuid.UUID,
@@ -305,7 +309,7 @@ class LiabilityService:
         late_fee_type: str = "NONE",
         late_fee_amount: Decimal = Decimal("0.00"),
     ) -> LoanResponse:
-        s_date = start_date or date.today()
+        s_date = start_date or await self._user_today(user_id)
         if due_date is not None and due_date < s_date:
             raise ValidationException(
                 "due_date cannot be before the loan's start date.",
@@ -410,8 +414,7 @@ class LiabilityService:
                 "payment_date cannot be before the loan's start date.",
                 code="PAID_DATE_BEFORE_START",
             )
-        # One day of slack: the user's local date can be ahead of the server's.
-        if (payment_date - date.today()).days > 1:
+        if payment_date > await self._user_today(user_id):
             raise ValidationException(
                 "payment_date cannot be in the future.", code="PAID_DATE_IN_FUTURE"
             )
@@ -562,7 +565,7 @@ class LiabilityService:
             values["tenure_months"] = data.tenure_months
 
         if (data.interest_rate is not None or data.tenure_months is not None) and rem > 0:
-            today = date.today()
+            today = await self._user_today(user_id)
             if data.tenure_months is not None:
                 # New total tenure: the months left are what is not yet due.
                 elapsed = months_elapsed(loan.start_date, today)
@@ -735,7 +738,7 @@ class LiabilityService:
                 "paid_date cannot be before the loan's start date.",
                 code="PAID_DATE_BEFORE_START",
             )
-        if paid_date > date.today():
+        if paid_date > await self._user_today(user_id):
             raise ValidationException(
                 "paid_date cannot be in the future.", code="PAID_DATE_IN_FUTURE"
             )
@@ -815,6 +818,17 @@ class LiabilityService:
             ip_address=ip_address,
             commit=True,
         )
+        return self._settlement_response(row, loan.loan_name)
+
+    async def get_settlement(
+        self, user_id: uuid.UUID, loan_id: uuid.UUID
+    ) -> LoanSettlementResponse:
+        loan = await self.liability_repo.get_loan_by_id(user_id, loan_id)
+        if not loan:
+            raise ResourceNotFoundException("Loan", "Loan not found in private vault")
+        row = await self.liability_repo.get_settlement_by_loan_id(loan.id)
+        if not row:
+            raise ResourceNotFoundException("LoanSettlement", "Loan is not settled yet")
         return self._settlement_response(row, loan.loan_name)
 
     @staticmethod

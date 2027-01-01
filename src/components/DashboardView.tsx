@@ -1,8 +1,8 @@
 "use client";
 
 import React, { useState } from "react";
-import { Plus } from "lucide-react";
-import { BillRadarItem, FamilyMember } from "@/lib/api";
+import { Plus, Trash2 } from "lucide-react";
+import { api, BillRadarItem, FamilyMember } from "@/lib/api";
 import { toPaise, formatPaise, rupees } from "@/lib/money";
 import SafeVerifyPaymentModal from "@/components/SafeVerifyPaymentModal";
 
@@ -15,7 +15,9 @@ interface DashboardViewProps {
   onRefreshDashboard: () => void;
   familyId?: string;
   canMarkPaid: boolean;
+  canDelete?: boolean;
   payers?: FamilyMember[];
+  hasLoadError?: boolean;
 }
 
 /**
@@ -76,12 +78,37 @@ export default function DashboardView({
   onRefreshDashboard,
   familyId,
   canMarkPaid,
+  canDelete = false,
   payers,
+  hasLoadError = false,
 }: DashboardViewProps) {
   const [filter, setFilter] = useState<"soon" | "all">("soon");
   const [verifyModalBill, setVerifyModalBill] = useState<BillRadarItem | null>(
     null,
   );
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  const handleDeleteBill = async (bill: BillRadarItem) => {
+    if (bill.is_paid || !canDelete) return;
+    if (!confirm(`Delete "${bill.title}"?`)) return;
+    setDeletingId(bill.id);
+    setDeleteError(null);
+    try {
+      if (currentMode === "family" && familyId) {
+        await api.families.deleteBill(familyId, bill.id);
+      } else {
+        await api.bills.deletePersonal(bill.id);
+      }
+      onRefreshDashboard();
+    } catch (err) {
+      setDeleteError(
+        err instanceof Error ? err.message : "Could not delete the bill.",
+      );
+    } finally {
+      setDeletingId(null);
+    }
+  };
 
   const bills = filter === "soon" ? upcomingBills : allBills;
   const totals = billTotals(allBills);
@@ -145,10 +172,18 @@ export default function DashboardView({
         ))}
       </div>
 
-      {bills.length === 0 ? (
-        <div className="py-10 text-center text-sm text-gray-500 rounded-2xl border border-dashed border-gray-200">
-          {filter === "soon" ? "Nothing due this week" : "No bills yet"}
+      {deleteError && (
+        <div className="p-3 text-sm bg-rose-50 text-rose-700 rounded-xl">
+          {deleteError}
         </div>
+      )}
+
+      {bills.length === 0 ? (
+        hasLoadError ? null : (
+          <div className="py-10 text-center text-sm text-gray-500 rounded-2xl border border-dashed border-gray-200">
+            {filter === "soon" ? "Nothing due this week" : "No bills yet"}
+          </div>
+        )
       ) : (
         <ul className="space-y-2 lg:space-y-0 lg:grid lg:grid-cols-2 lg:gap-3">
           {bills.map((bill) => (
@@ -166,8 +201,22 @@ export default function DashboardView({
                     />
                   </div>
                 </div>
-                <div className="text-base font-semibold shrink-0">
-                  {rupees(bill.amount)}
+                <div className="flex items-center gap-1 shrink-0">
+                  <div className="text-base font-semibold">
+                    {rupees(bill.amount)}
+                  </div>
+                  {!bill.is_paid && canDelete && (
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteBill(bill)}
+                      disabled={deletingId === bill.id}
+                      title="Delete bill"
+                      aria-label={`Delete ${bill.title}`}
+                      className="p-1.5 text-gray-300 hover:text-rose-600 rounded-lg transition disabled:opacity-40"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  )}
                 </div>
               </div>
 

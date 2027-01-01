@@ -1,18 +1,21 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { Plus, Loader2, Trash2, CheckCircle2 } from "lucide-react";
+import { Plus, Loader2, Trash2, CheckCircle2, Copy, Check } from "lucide-react";
 import {
   api,
   LoanItem,
+  LoanSettlement,
   DailyCostResponse,
   PrepaymentSimulationResponse,
 } from "@/lib/api";
-import { rupees } from "@/lib/money";
+import { toPaise, rupees } from "@/lib/money";
+import { localToday } from "@/lib/dates";
 import SettleLoanModal from "@/components/SettleLoanModal";
 
 interface LiabilitiesVaultViewProps {
   loans: LoanItem[];
+  hasLoadError?: boolean;
   onOpenAddLoan: () => void;
   onRefreshLoans: () => void;
 }
@@ -20,15 +23,8 @@ interface LiabilitiesVaultViewProps {
 /** Whole days from due date to today (0 if not yet due). Display only; the server decides the fee. */
 function daysOverdue(dueDate: string | null): number {
   if (!dueDate) return 0;
-  const todayStr = new Date().toISOString().split("T")[0];
-  const diff = (Date.parse(todayStr) - Date.parse(dueDate)) / 86_400_000;
+  const diff = (Date.parse(localToday()) - Date.parse(dueDate)) / 86_400_000;
   return Math.max(0, Math.floor(diff));
-}
-
-/** Local date as "YYYY-MM-DD" (not UTC, which can be a day off in India). */
-function localToday(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
 function lateFeeText(loan: LoanItem): string {
@@ -43,6 +39,7 @@ const card = "p-4 rounded-2xl bg-white border border-gray-100 shadow-sm";
 
 export default function LiabilitiesVaultView({
   loans,
+  hasLoadError = false,
   onOpenAddLoan,
   onRefreshLoans,
 }: LiabilitiesVaultViewProps) {
@@ -59,6 +56,14 @@ export default function LiabilitiesVaultView({
     ok: boolean;
   } | null>(null);
   const [settlingLoan, setSettlingLoan] = useState<LoanItem | null>(null);
+  const [settlementState, setSettlementState] = useState<{
+    loanId: string;
+    data: LoanSettlement | null;
+    error: string | null;
+  } | null>(null);
+  const [copiedLoanId, setCopiedLoanId] = useState<string | null>(null);
+  // Kept apart from load errors, so a blocked copy never hides the details.
+  const [copyFailedLoanId, setCopyFailedLoanId] = useState<string | null>(null);
 
   const activeLoanId =
     selectedLoanId && loans.some((l) => l.id === selectedLoanId)
@@ -132,6 +137,57 @@ export default function LiabilitiesVaultView({
     selectedLoan?.remaining_principal,
   ]);
 
+  const isSettledLoan = Boolean(selectedLoan?.is_settled);
+  const currentSettlement =
+    isSettledLoan && settlementState?.loanId === activeLoanId
+      ? settlementState
+      : null;
+  const settlementLoading = isSettledLoan && currentSettlement === null;
+  const settlement = currentSettlement?.data ?? null;
+  const settlementError = currentSettlement?.error ?? null;
+  const copiedSummary = copiedLoanId === activeLoanId;
+
+  useEffect(() => {
+    if (!activeLoanId || !isSettledLoan) return;
+
+    let active = true;
+    api.loans
+      .getSettlement(activeLoanId)
+      .then((data) => {
+        if (active) setSettlementState({ loanId: activeLoanId, data, error: null });
+      })
+      .catch((err) => {
+        if (active) {
+          setSettlementState({
+            loanId: activeLoanId,
+            data: null,
+            error:
+              err instanceof Error
+                ? err.message
+                : "Could not load settlement details.",
+          });
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [activeLoanId, isSettledLoan]);
+
+  const handleCopySummary = async () => {
+    if (!settlement) return;
+    setCopyFailedLoanId(null);
+    try {
+      await navigator.clipboard.writeText(settlement.summary_text);
+      setCopiedLoanId(activeLoanId);
+      setTimeout(
+        () => setCopiedLoanId((id) => (id === activeLoanId ? null : id)),
+        1500,
+      );
+    } catch {
+      setCopyFailedLoanId(activeLoanId);
+    }
+  };
+
   const emiDoneThisMonth =
     !!selectedLoan?.last_payment_date &&
     selectedLoan.last_payment_date.slice(0, 7) === localToday().slice(0, 7);
@@ -194,9 +250,11 @@ export default function LiabilitiesVaultView({
       <p className="text-xs text-gray-500 -mt-2">Only you can see these.</p>
 
       {loans.length === 0 ? (
-        <div className={`${card} py-10 text-center text-sm text-gray-500`}>
-          No loans yet
-        </div>
+        hasLoadError ? null : (
+          <div className={`${card} py-10 text-center text-sm text-gray-500`}>
+            No loans yet
+          </div>
+        )
       ) : (
         <>
           <div className="flex items-center gap-2 overflow-x-auto pb-1">
@@ -220,20 +278,93 @@ export default function LiabilitiesVaultView({
           </div>
 
           {selectedLoan && selectedLoan.is_settled && (
-            <div className={`${card} flex items-center justify-between`}>
-              <div>
-                <div className="flex items-center gap-1.5 text-emerald-700 font-semibold">
-                  <CheckCircle2 className="w-4 h-4" />
-                  Paid back
+            <div className={`${card} space-y-3`} data-testid="settled-loan-card">
+              <div className="flex items-start justify-between">
+                <div>
+                  <div className="flex items-center gap-1.5 text-emerald-700 font-semibold">
+                    <CheckCircle2 className="w-4 h-4" />
+                    Paid back
+                  </div>
+                  <p className="text-sm text-gray-500 mt-0.5">
+                    {selectedLoan.loan_name}
+                    {selectedLoan.counterparty_name
+                      ? ` · ${selectedLoan.counterparty_name}`
+                      : ""}
+                  </p>
                 </div>
-                <p className="text-sm text-gray-500 mt-0.5">
-                  {selectedLoan.loan_name}
-                  {selectedLoan.counterparty_name
-                    ? ` · ${selectedLoan.counterparty_name}`
-                    : ""}
-                </p>
+                {deleteButton(selectedLoan.id)}
               </div>
-              {deleteButton(selectedLoan.id)}
+
+              {settlementLoading ? (
+                <div className="py-4 flex justify-center">
+                  <Loader2 className="w-5 h-5 animate-spin text-gray-400" />
+                </div>
+              ) : settlementError ? (
+                <p className="text-sm text-rose-700">{settlementError}</p>
+              ) : settlement ? (
+                <div className="space-y-3">
+                  <div className="text-xs text-gray-500">
+                    Paid on {settlement.paid_date} ·{" "}
+                    {settlement.days_late > 0
+                      ? `${settlement.days_late} days late`
+                      : "On time"}
+                  </div>
+
+                  <div className="p-3 bg-gray-50 rounded-xl space-y-1 text-sm">
+                    <div className="flex justify-between">
+                      <span>Amount</span>
+                      <span className="font-medium">
+                        {rupees(settlement.principal_settled)}
+                      </span>
+                    </div>
+                    {toPaise(settlement.calculated_late_fee) > 0 && (
+                      <div className="flex justify-between text-rose-700">
+                        <span>Late fee</span>
+                        <span>{rupees(settlement.calculated_late_fee)}</span>
+                      </div>
+                    )}
+                    {toPaise(settlement.waived_fee) > 0 && (
+                      <div className="flex justify-between text-emerald-700">
+                        <span>Waived (reduced)</span>
+                        <span>-{rupees(settlement.waived_fee)}</span>
+                      </div>
+                    )}
+                    <div className="flex justify-between font-semibold pt-1 border-t border-gray-200/70">
+                      <span>Total paid</span>
+                      <span>{rupees(settlement.total_collected)}</span>
+                    </div>
+                  </div>
+
+                  <div className="p-3 bg-emerald-50/60 rounded-xl text-sm text-gray-800 select-all">
+                    {settlement.summary_text}
+                  </div>
+
+                  {settlement.note && (
+                    <p className="text-sm text-gray-600">
+                      Note: {settlement.note}
+                    </p>
+                  )}
+
+                  {copyFailedLoanId === activeLoanId && (
+                    <p className="text-sm text-rose-700">
+                      Copy failed. Select the text above and copy it.
+                    </p>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={handleCopySummary}
+                    className="w-full flex items-center justify-center gap-2 py-2.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 rounded-xl text-sm font-medium transition"
+                  >
+                    {copiedSummary ? (
+                      <Check className="w-4 h-4" />
+                    ) : (
+                      <Copy className="w-4 h-4" />
+                    )}
+                    {copiedSummary ? "Copied" : "Copy summary"}
+                  </button>
+                </div>
+              ) : null}
             </div>
           )}
 

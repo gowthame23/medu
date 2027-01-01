@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { Loader2 } from "lucide-react";
 import { api } from "@/lib/api";
+import { localToday } from "@/lib/dates";
 import Sheet from "@/components/Sheet";
 import {
   inputClass,
@@ -28,9 +29,7 @@ export default function AddRadarModal({
 }: AddRadarModalProps) {
   const [title, setTitle] = useState("");
   const [amount, setAmount] = useState("");
-  const [dueDate, setDueDate] = useState(
-    () => new Date(Date.now() + 86400000).toISOString().split("T")[0],
-  );
+  const [dueDate, setDueDate] = useState(() => localToday(1));
   const [recurrenceInterval, setRecurrenceInterval] = useState<
     "NONE" | "MONTHLY" | "YEARLY"
   >("MONTHLY");

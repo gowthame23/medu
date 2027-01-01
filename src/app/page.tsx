@@ -92,6 +92,9 @@ export default function Home() {
   const [isAddRadarOpen, setIsAddRadarOpen] = useState<boolean>(false);
   const [isAddLoanOpen, setIsAddLoanOpen] = useState<boolean>(false);
   const [refreshTrigger, setRefreshTrigger] = useState<number>(0);
+  const [familyRefreshTrigger, setFamilyRefreshTrigger] = useState<number>(0);
+  const [familyError, setFamilyError] = useState<boolean>(false);
+  const [dataError, setDataError] = useState<boolean>(false);
 
   // Called when switching Me/Family or family: drop the old view's bills at once,
   // so they never show under the other view's heading while the new ones load.
@@ -100,6 +103,7 @@ export default function Home() {
     setAllBills([]);
     setMembers([]);
     setSelectedMemberId(null);
+    setDataError(false);
   };
 
   const refreshDashboard = useCallback(() => {
@@ -170,13 +174,15 @@ export default function Home() {
         }
         if (!isMounted) return;
         setFamilyGroups(groups);
+        setFamilyError(false);
         if (joinedId) {
           setActiveFamilyId(joinedId);
           setCurrentMode("family");
           setActiveTab("dashboard");
         }
-      } catch {
-        if (isMounted) setFamilyGroups([]);
+      } catch (err) {
+        console.error("Failed to load families:", err);
+        if (isMounted) setFamilyError(true);
       }
     }
 
@@ -185,12 +191,13 @@ export default function Home() {
     return () => {
       isMounted = false;
     };
-  }, [user]);
+  }, [user, familyRefreshTrigger]);
 
   // Personal and family data are loaded separately; loans are never loaded in family mode.
   useEffect(() => {
     if (!user) return;
     let isMounted = true;
+    const activeId = activeFamily?.id;
 
     async function loadData() {
       try {
@@ -199,34 +206,34 @@ export default function Home() {
             api.bills.getRadar(7),
             listAllPersonalBills(),
             api.loans.list(),
-            activeFamily ? listAllFamilyBills(activeFamily.id) : [],
+            activeId ? listAllFamilyBills(activeId) : [],
           ]);
           if (isMounted) {
             setUpcomingBills(soon);
             setAllBills(all);
             setLoans(loanData);
             setFamilyPaid(shared);
+            setDataError(false);
           }
         } else {
           if (isMounted) setLoans([]);
-          if (activeFamily) {
+          if (activeId) {
             const [soon, all, people] = await Promise.all([
-              api.families.getRadar(activeFamily.id, 7),
-              listAllFamilyBills(activeFamily.id),
-              api.families.listMembers(activeFamily.id),
+              api.families.getRadar(activeId, 7),
+              listAllFamilyBills(activeId),
+              api.families.listMembers(activeId),
             ]);
             if (isMounted) {
               setUpcomingBills(soon);
               setAllBills(all);
               setMembers(people);
+              setDataError(false);
             }
-          } else if (isMounted) {
-            setUpcomingBills([]);
-            setAllBills([]);
           }
         }
       } catch (err) {
         console.error("Dashboard refresh error:", err);
+        if (isMounted) setDataError(true);
       }
     }
 
@@ -235,7 +242,7 @@ export default function Home() {
     return () => {
       isMounted = false;
     };
-  }, [user, currentMode, activeFamily, refreshTrigger]);
+  }, [user, currentMode, activeFamily?.id, refreshTrigger]);
 
   if (loading || !user) {
     return (
@@ -264,6 +271,28 @@ export default function Home() {
       <div className="flex-1 flex flex-col w-full lg:max-w-4xl lg:mx-auto lg:py-4">
       <VerificationBanner user={user} onRefreshUser={refreshUser} />
       <OverdueBanner refreshTrigger={refreshTrigger} />
+
+      {(familyError || dataError) && (
+        <div
+          role="alert"
+          data-testid="load-error"
+          className="mx-4 mt-3 px-3 py-2 rounded-xl bg-rose-50 border border-rose-100 text-sm text-rose-700 flex items-center justify-between gap-2"
+        >
+          <span>Could not reach the server</span>
+          <button
+            type="button"
+            onClick={() => {
+              if (familyError || familyGroups.length === 0) {
+                setFamilyRefreshTrigger((prev) => prev + 1);
+              }
+              refreshDashboard();
+            }}
+            className="px-3 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-medium transition shrink-0"
+          >
+            Retry
+          </button>
+        </div>
+      )}
 
       {inviteMessage && (
         <div
@@ -343,11 +372,16 @@ export default function Home() {
             onRefreshDashboard={refreshDashboard}
             familyId={activeFamily?.id}
             canMarkPaid={!hasFamilyLogin || familyOnly}
+            canDelete={
+              currentMode === "individual" || activeFamily?.my_role === "ADMIN"
+            }
             payers={familyOnly ? shownMembers : undefined}
+            hasLoadError={familyError || dataError}
           />
         ) : (
           <LiabilitiesVaultView
             loans={loans}
+            hasLoadError={familyError || dataError}
             onOpenAddLoan={() => setIsAddLoanOpen(true)}
             onRefreshLoans={refreshDashboard}
           />

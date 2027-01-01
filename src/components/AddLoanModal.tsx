@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { Loader2 } from "lucide-react";
 import { api, LateFeeType, LoanDirection } from "@/lib/api";
+import { localToday } from "@/lib/dates";
 import Sheet from "@/components/Sheet";
 import {
   inputClass,
@@ -16,8 +17,6 @@ interface AddLoanModalProps {
   onClose: () => void;
   onSuccess: () => void;
 }
-
-const today = () => new Date().toISOString().split("T")[0];
 
 /** "1500" or "1500.5" -> "1500.00" / "1500.50"; throws on anything else. */
 function toMoney(value: string, label: string, allowZero = false): string {
@@ -41,7 +40,7 @@ export default function AddLoanModal({
   const [direction, setDirection] = useState<LoanDirection>("BORROWED");
   const [loanName, setLoanName] = useState("");
   const [principalAmount, setPrincipalAmount] = useState("");
-  const [startDate, setStartDate] = useState(today);
+  const [startDate, setStartDate] = useState(() => localToday());
   // Borrowed
   const [interestRate, setInterestRate] = useState("");
   const [tenureYears, setTenureYears] = useState("15");

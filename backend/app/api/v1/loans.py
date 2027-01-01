@@ -210,6 +210,17 @@ async def preview_loan_settlement(
     return await service.preview_settlement(current_user.id, id, paid_date)
 
 
+@router.get("/{id}/settlement", response_model=LoanSettlementResponse)
+async def get_loan_settlement(
+    id: uuid.UUID,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Saved settlement details for a paid-back loan (owner only, 404 otherwise)."""
+    service = LiabilityService(db)
+    return await service.get_settlement(current_user.id, id)
+
+
 @router.post(
     "/{id}/settle",
     response_model=LoanSettlementResponse,

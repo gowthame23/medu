@@ -1,12 +1,15 @@
 import uuid
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Optional, List
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.dates import local_today
 from app.models.bill import UpcomingRadar
+from app.models.family import FamilyGroup
 from app.models.payment import PaymentTransaction
+from app.models.user import User
 
 
 def mask_consumer_number(num: Optional[str]) -> Optional[str]:
@@ -92,12 +95,24 @@ class BillRepository:
         result = await self.db.execute(query)
         return list(result.scalars().all())
 
+    async def _personal_today(self, user_id: uuid.UUID) -> date:
+        tz = (
+            await self.db.execute(select(User.timezone).where(User.id == user_id))
+        ).scalar_one_or_none()
+        return local_today(tz)
+
+    async def _family_today(self, family_group_id: uuid.UUID) -> date:
+        tz = (
+            await self.db.execute(
+                select(FamilyGroup.timezone).where(FamilyGroup.id == family_group_id)
+            )
+        ).scalar_one_or_none()
+        return local_today(tz)
+
     async def get_personal_radar(
         self, user_id: uuid.UUID, horizon_days: int = 7
     ) -> List[UpcomingRadar]:
-        from datetime import timedelta
-
-        cutoff = date.today() + timedelta(days=horizon_days)
+        cutoff = (await self._personal_today(user_id)) + timedelta(days=horizon_days)
         query = (
             select(UpcomingRadar)
             .where(
@@ -141,9 +156,9 @@ class BillRepository:
     async def get_family_radar(
         self, family_group_id: uuid.UUID, horizon_days: int = 7
     ) -> List[UpcomingRadar]:
-        from datetime import timedelta
-
-        cutoff = date.today() + timedelta(days=horizon_days)
+        cutoff = (await self._family_today(family_group_id)) + timedelta(
+            days=horizon_days
+        )
         query = (
             select(UpcomingRadar)
             .where(

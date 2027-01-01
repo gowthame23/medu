@@ -477,6 +477,8 @@ export const api = {
       apiClient<SettlementPreview>(
         `/loans/${id}/settlement-preview?paid_date=${encodeURIComponent(paidDate)}`,
       ),
+    getSettlement: (id: string) =>
+      apiClient<LoanSettlement>(`/loans/${id}/settlement`),
     // "I paid this month's EMI": the server splits it into principal and interest.
     emiPaid: (id: string, paymentDate: string) =>
       apiClient<{

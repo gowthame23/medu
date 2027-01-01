@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { Loader2, CheckCircle2, Copy, Check } from "lucide-react";
 import { api, LoanItem, LoanSettlement, SettlementPreview } from "@/lib/api";
+import { localToday } from "@/lib/dates";
 import Sheet from "@/components/Sheet";
 import { toPaise, formatPaise, rupees } from "@/lib/money";
 import {
@@ -20,8 +21,6 @@ interface SettleLoanModalProps {
 
 type Choice = "CHARGE" | "GRACE";
 
-const today = () => new Date().toISOString().split("T")[0];
-
 const fromPaise = (paise: number) =>
   `${Math.floor(paise / 100)}.${String(paise % 100).padStart(2, "0")}`;
 
@@ -30,7 +29,7 @@ export default function SettleLoanModal({
   onClose,
   onSettled,
 }: SettleLoanModalProps) {
-  const [paidDate, setPaidDate] = useState(today);
+  const [paidDate, setPaidDate] = useState(() => localToday());
   const [preview, setPreview] = useState<SettlementPreview | null>(null);
   const [choice, setChoice] = useState<Choice>("CHARGE");
   const [waivedInput, setWaivedInput] = useState("0.00");
@@ -158,7 +157,7 @@ export default function SettleLoanModal({
               type="date"
               value={paidDate}
               min={loan.start_date}
-              max={today()}
+              max={localToday()}
               onChange={(e) => setPaidDate(e.target.value)}
               className={inputClass}
             />

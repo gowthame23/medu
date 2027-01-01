@@ -104,7 +104,7 @@ Two extra checks you can run by hand:
 
 GitHub Actions runs the backend tests on PostgreSQL 16 and builds, lints and type-checks the frontend on every push.
 
-Last run: 137 backend tests passed on SQLite (1 PostgreSQL-only test skipped). The browser test walks through signing up, verifying email, adding a bill and paying it, with no errors.
+Last run: 140 backend tests passed on SQLite (1 PostgreSQL-only test skipped). The browser test walks through signing up, verifying email, adding a bill and paying it, with no errors.
 
 ## Good to know
 

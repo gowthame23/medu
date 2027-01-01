@@ -58,14 +58,14 @@ async def get_family_radar(
 async def create_family_bill(
     id: uuid.UUID,
     data: UpcomingRadarCreateRequest,
-    auth_data: Tuple[User, FamilyMember] = Depends(require_family_admin),
+    auth_data: Tuple[User, FamilyMember] = Depends(require_family_member),
     db: AsyncSession = Depends(get_db),
 ):
-    admin_user, _ = auth_data
+    member_user, _ = auth_data
     service = BillService(db)
     return await service.create_family_bill(
         family_group_id=id,
-        created_by_user_id=admin_user.id,
+        created_by_user_id=member_user.id,
         title=data.title,
         amount=data.amount,
         due_date=data.due_date,

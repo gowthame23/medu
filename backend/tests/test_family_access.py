@@ -27,6 +27,13 @@ async def test_non_member_cannot_read_family_bills(client: AsyncClient, create_u
         res = await client.get(f"/api/v1/families/{family_id}/{path}", headers=headers_b)
         assert res.status_code == 404, path
 
+    create_res = await client.post(
+        f"/api/v1/families/{family_id}/bills",
+        json={"title": "Outsider Bill", "amount": "100.00", "due_date": "2027-01-15"},
+        headers=headers_b,
+    )
+    assert create_res.status_code == 404
+
 
 @pytest.mark.asyncio
 async def test_unknown_family_gives_same_404(client: AsyncClient, create_user_fixture):
