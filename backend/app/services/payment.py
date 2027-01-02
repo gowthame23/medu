@@ -287,6 +287,7 @@ class PaymentService:
         amount: Optional[Decimal] = None,
         covers: Optional[str] = None,
         next_due_date: Optional[date] = None,
+        proof_reference: Optional[str] = None,
         ip_address: Optional[str] = None,
         paid_by: Optional[User] = None,
     ) -> UpcomingRadar:
@@ -368,6 +369,7 @@ class PaymentService:
             status="SUCCESS",
             paid_by_display_name_snapshot=f"{paid_by.display_name} (Self-Reported)",
             payment_reference=f"SELF_REPORTED_{uuid.uuid4().hex[:12].upper()}",
+            proof_reference=proof_reference,
             provider="SELF_REPORTED_OFFLINE",
             expires_at=now,
             verified_timestamp=None,

@@ -39,6 +39,9 @@ class PaymentTransaction(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     payment_reference: Mapped[Optional[str]] = mapped_column(
         String(64), unique=True, nullable=True
     )
+    proof_reference: Mapped[Optional[str]] = mapped_column(
+        String(100), nullable=True
+    )
     paid_by_user_id: Mapped[Optional[uuid.UUID]] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )

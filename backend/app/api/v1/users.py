@@ -15,6 +15,7 @@ router = APIRouter(prefix="/me", tags=["User Profile"])
 async def get_me(current_user: User = Depends(get_current_user)):
     profile = UserResponse.model_validate(current_user)
     profile.has_private_space = not is_family_only(current_user)
+    profile.is_demo_account = is_locked_demo_account(current_user)
     return profile
 
 
@@ -32,5 +33,8 @@ async def update_me(
         display_name=data.display_name,
         timezone=data.timezone,
     )
-    return UserResponse.model_validate(updated)
+    profile = UserResponse.model_validate(updated)
+    profile.has_private_space = not is_family_only(updated)
+    profile.is_demo_account = is_locked_demo_account(updated)
+    return profile
 

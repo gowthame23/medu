@@ -1,11 +1,12 @@
 "use client";
 
 import React, { useState } from "react";
-import { ExternalLink, Plus, Trash2 } from "lucide-react";
+import { ExternalLink, FileImage, Plus, Trash2 } from "lucide-react";
 import { api, BillRadarItem, FamilyMember } from "@/lib/api";
 import { toPaise, formatPaise, rupees } from "@/lib/money";
 import { normalizeHttpsUrl } from "@/lib/services";
 import SafeVerifyPaymentModal from "@/components/SafeVerifyPaymentModal";
+import ReceiptProofSheet from "@/components/ReceiptProofSheet";
 
 interface DashboardViewProps {
   currentMode: "individual" | "family";
@@ -17,6 +18,7 @@ interface DashboardViewProps {
   canMarkPaid: boolean;
   canDelete?: boolean;
   payers?: FamilyMember[];
+  isDemoAccount?: boolean;
   hasLoadError?: boolean;
 }
 
@@ -61,6 +63,7 @@ function StatusLabel({
     return (
       <span className={offline ? "text-gray-500" : "text-emerald-700"}>
         {text}
+        {bill.proof_reference ? ` · Ref: ${bill.proof_reference}` : ""}
       </span>
     );
   }
@@ -89,10 +92,14 @@ export default function DashboardView({
   canMarkPaid,
   canDelete = false,
   payers,
+  isDemoAccount = false,
   hasLoadError = false,
 }: DashboardViewProps) {
   const [filter, setFilter] = useState<"soon" | "all">("soon");
   const [verifyModalBill, setVerifyModalBill] = useState<BillRadarItem | null>(
+    null,
+  );
+  const [proofSheetBill, setProofSheetBill] = useState<BillRadarItem | null>(
     null,
   );
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -253,9 +260,21 @@ export default function DashboardView({
                         I paid
                       </button>
                     )}
-                  </div>
-                );
-              })()}
+                    </div>
+                  );
+                })()}
+              {bill.is_paid && (bill.has_proof || !isDemoAccount) && (
+                <div className="mt-2">
+                  <button
+                    type="button"
+                    onClick={() => setProofSheetBill(bill)}
+                    className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 hover:underline"
+                  >
+                    <FileImage className="w-3.5 h-3.5" />
+                    {bill.has_proof ? "View receipt" : "Attach receipt"}
+                  </button>
+                </div>
+              )}
             </li>
           ))}
         </ul>
@@ -264,12 +283,21 @@ export default function DashboardView({
       <SafeVerifyPaymentModal
         key={verifyModalBill?.id ?? "none"}
         payers={payers}
+        isDemoAccount={isDemoAccount}
         isOpen={Boolean(verifyModalBill)}
         onClose={() => setVerifyModalBill(null)}
         bill={verifyModalBill}
         currentMode={currentMode}
         familyId={familyId}
         onSuccess={onRefreshDashboard}
+      />
+
+      <ReceiptProofSheet
+        key={proofSheetBill?.id ?? "none"}
+        bill={proofSheetBill}
+        isDemoAccount={isDemoAccount}
+        onClose={() => setProofSheetBill(null)}
+        onUploaded={onRefreshDashboard}
       />
     </div>
   );

@@ -3,7 +3,7 @@ from datetime import date, datetime
 from typing import Optional, Annotated, Any
 from enum import Enum
 from urllib.parse import urlparse
-from pydantic import Field, BeforeValidator
+from pydantic import Field, BeforeValidator, field_validator
 
 from app.schemas.common import StrictBaseModel, Money, PositiveMoney
 
@@ -105,6 +105,8 @@ class UpcomingRadarResponse(StrictBaseModel):
     paid_by_user_id: Optional[uuid.UUID] = None
     paid_by_display_name: Optional[str] = None
     payment_reference: Optional[str] = None
+    proof_reference: Optional[str] = None
+    has_proof: bool = False
 
 
 class UpcomingRadarDetailResponse(UpcomingRadarResponse):
@@ -122,6 +124,15 @@ class MarkPaidRequest(StrictBaseModel):
     amount: Optional[PositiveMoney] = None
     covers: Optional[MarkPaidCovers] = None
     next_due_date: Optional[date] = None
+    proof_reference: Optional[str] = Field(None, max_length=100)
+
+    @field_validator("proof_reference")
+    @classmethod
+    def clean_proof_reference(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return None
+        cleaned = v.strip()
+        return cleaned or None
 
 
 class FamilyMarkPaidRequest(MarkPaidRequest):
@@ -140,3 +151,11 @@ class FetchedBillResponse(StrictBaseModel):
     amount: Money
     due_date: date
     category: str
+
+
+class BillProofMetadataResponse(StrictBaseModel):
+    id: uuid.UUID
+    bill_id: uuid.UUID
+    content_type: str
+    file_size: int
+    created_at: datetime

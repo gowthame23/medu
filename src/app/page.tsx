@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import MobileHeader from "@/components/MobileHeader";
@@ -13,6 +13,7 @@ import AddLoanModal from "@/components/AddLoanModal";
 import VerificationBanner from "@/components/VerificationBanner";
 import OverdueBanner from "@/components/OverdueBanner";
 import FamilyPanel from "@/components/FamilyPanel";
+import MembersView from "@/components/MembersView";
 import {
   api,
   BillRadarItem,
@@ -55,7 +56,7 @@ export default function Home() {
   const familyOnly = user?.has_private_space === false;
   const currentMode = familyOnly ? "family" : selectedMode;
   const [activeTab, setActiveTab] = useState<
-    "dashboard" | "vault" | "history"
+    "dashboard" | "vault" | "history" | "members"
   >("dashboard");
 
   const [familyGroups, setFamilyGroups] = useState<FamilyGroup[]>([]);
@@ -91,6 +92,7 @@ export default function Home() {
   const [familyRefreshTrigger, setFamilyRefreshTrigger] = useState<number>(0);
   const [familyError, setFamilyError] = useState<boolean>(false);
   const [dataError, setDataError] = useState<boolean>(false);
+  const skipAutoCreateRef = useRef<boolean>(false);
 
   // Called when switching Me/Family or family: drop the old view's bills at once,
   // so they never show under the other view's heading while the new ones load.
@@ -163,7 +165,7 @@ export default function Home() {
 
       try {
         let groups = await api.families.list();
-        if (groups.length === 0) {
+        if (groups.length === 0 && !skipAutoCreateRef.current) {
           groups = [
             await api.families.create(`${user?.display_name || "My"}'s family`),
           ];
@@ -257,7 +259,8 @@ export default function Home() {
         onSwitchMode={(mode) => {
           if (mode !== currentMode) clearBills();
           setCurrentMode(mode);
-          if (mode === "family") setActiveTab("dashboard");
+          setActiveTab("dashboard");
+          setSelectedMemberId(null);
         }}
         user={user}
         familyOnly={familyOnly}
@@ -325,29 +328,61 @@ export default function Home() {
         </div>
       )}
 
-      {currentMode === "family" && activeFamily && (
-        <FamilyPanel
-          key={activeFamily.id}
-          family={activeFamily}
-          members={shownMembers}
-          selectedMemberId={selectedMemberId}
-          onSelectMember={setSelectedMemberId}
-        />
-      )}
+      {currentMode === "family" &&
+        activeFamily &&
+        activeTab === "dashboard" &&
+        !selectedMember && (
+          <FamilyPanel
+            key={activeFamily.id}
+            family={activeFamily}
+            members={shownMembers}
+            selectedMemberId={selectedMemberId}
+            onSelectMember={setSelectedMemberId}
+            onOpenMembers={() => {
+              setSelectedMemberId(null);
+              setActiveTab("members");
+            }}
+          />
+        )}
 
       <main className="flex-1">
         {selectedMember ? (
           <HistoryView
             title={`Paid by ${selectedMember.display_name}`}
             note="Family bills only. Private bills stay private."
+            isDemoAccount={Boolean(user.is_demo_account)}
+            onRefresh={refreshDashboard}
             payments={allBills.filter(
               (b) => b.paid_by_user_id === selectedMember.user_id,
             )}
+          />
+        ) : currentMode === "family" && (activeTab === "members" || (!activeFamily && !familyError)) ? (
+          <MembersView
+            key={activeFamily?.id || "no-family"}
+            family={activeFamily}
+            members={members}
+            currentUserId={user.id}
+            onRefreshFamily={() => {
+              setFamilyRefreshTrigger((prev) => prev + 1);
+              refreshDashboard();
+            }}
+            onLeftFamily={() => {
+              skipAutoCreateRef.current = true;
+              clearBills();
+              setActiveFamilyId(null);
+              setSelectedMemberId(null);
+              setActiveTab("dashboard");
+              if (!familyOnly) setCurrentMode("individual");
+              setFamilyRefreshTrigger((prev) => prev + 1);
+              refreshDashboard();
+            }}
           />
         ) : activeTab === "history" && currentMode === "individual" ? (
           <HistoryView
             title="My payments"
             note="Family and private bills you paid. Only you see this page."
+            isDemoAccount={Boolean(user.is_demo_account)}
+            onRefresh={refreshDashboard}
             payments={[...allBills, ...familyPaid].filter(
               (b) => b.paid_by_user_id === user.id,
             )}
@@ -365,6 +400,7 @@ export default function Home() {
               currentMode === "individual" || activeFamily?.my_role === "ADMIN"
             }
             payers={familyOnly ? shownMembers : undefined}
+            isDemoAccount={Boolean(user.is_demo_account)}
             hasLoadError={familyError || dataError}
           />
         ) : (

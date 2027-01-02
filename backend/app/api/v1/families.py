@@ -118,11 +118,15 @@ async def list_invitations(
 async def revoke_invitation(
     id: uuid.UUID,
     inv_id: uuid.UUID,
+    request: Request,
     auth_data: Tuple[User, FamilyMember] = Depends(require_family_admin),
     db: AsyncSession = Depends(get_db),
 ):
+    admin_user, _ = auth_data
     service = FamilyService(db)
-    await service.family_repo.revoke_invitation(id, inv_id)
+    await service.revoke_invitation(
+        id, inv_id, admin_user, ip_address=get_client_ip(request)
+    )
 
 
 @router.post(

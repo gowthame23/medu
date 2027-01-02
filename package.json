@@ -9,8 +9,9 @@
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "test:static": "node scripts/static_checks.mjs",
+    "test:receipt": "node scripts/test_receipt_parser.mjs",
     "test:e2e": "node scripts/test_e2e.mjs",
-    "test": "tsc --noEmit && eslint && node scripts/static_checks.mjs"
+    "test": "tsc --noEmit && eslint && node scripts/static_checks.mjs && node scripts/test_receipt_parser.mjs"
   },
   "dependencies": {
     "lucide-react": "^1.73.0",

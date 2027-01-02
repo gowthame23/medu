@@ -1,6 +1,6 @@
 # Mend
 
-A money app for a household. Track bills, pay them (in a test mode), share family bills with your partner, and keep your own loans private.
+One place for a family's bills: it reminds you, opens the biller's official payment page, and keeps a shared record of who paid while keeping personal bills and loans private.
 
 Built with Next.js and FastAPI.
 
@@ -8,13 +8,13 @@ Built with Next.js and FastAPI.
 
 - App: https://mend-chi-sooty.vercel.app (the login page has Family, Person 1 and Person 2 buttons)
 
-The free server sleeps when nobody uses it, so the first load can take about a minute. Online it runs in demo mode: test payments only, and the demo logins can't change their password.
+The free server sleeps when nobody uses it, so the first load can take about a minute. Online it runs in demo mode: the three demo logins can't change their passwords, leave the family, change roles, or upload receipt images.
 
 [DEPLOY.md](DEPLOY.md) explains how it is hosted (Vercel, Render and Neon). To try it on your laptop, run it (see below), then run `scripts/seed_demo.py`. That creates three logins in one family:
 
 | User | Email | Sees |
 | --- | --- | --- |
-| Family | demo.family@example.com | family bills only |
+| Family | demo.family@example.com | family bills only, and picks who paid |
 | Person 1 | demo.parent@example.com | family bills, plus their own bills and loans |
 | Person 2 | demo.partner@example.com | family bills, plus their own bills, never Person 1's |
 
@@ -26,15 +26,14 @@ On your laptop, the password is whatever you set in `DEMO_PASSWORD`.
 
 ## What it does
 
-- Keeps track of monthly, yearly and one-time bills, shows what is due this week, and marks late bills as overdue.
-- A "Me / Family" switch. Family bills are shared through an invite link. Your own bills and loans stay private.
-- Pays bills through a test-mode UPI flow. A bill can never be paid twice, even if you tap twice.
-- Family bills show who paid, online or offline.
-- "Pay with UPI" opens a demo payment page; no real gateway is involved.
-- History: your payments in total and month by month. Picking a member's name shows only their family payments.
-- In the demo, the shared Family login can pay online or record a payment made outside Mend, and must choose who paid.
-- Bank loans: EMI, interest per day, and how much you save by paying extra early.
-- Money lent to friends, with an optional late fee you can charge or let go.
+- Add recurring or one-time bills using a built-in service search or any valid `https://` payment link, marking bills whose amount changes each month.
+- Track what is due this week, mark overdue bills using your household time zone, and tap **Pay** to open the official payment site in a new tab.
+- Confirm payments with **Did you pay?**, enter what was paid and the period covered (`Just once`, `1 month`, `3 months`, or `1 year`), and record offline/external payments safely without ever recording a bill paid twice.
+- Paste a UPI SMS or receipt right in the browser to extract the amount, date, and reference locally before saving, or attach a JPG/PNG receipt proof (up to 1 MB) stored in the database.
+- Share family bills under a **Me / Family** switch while keeping personal bills and loans strictly private.
+- Manage the household on the **Members** tab: create 7-day email-bound invite links, share via WhatsApp or copy link, cancel pending invites, adjust roles, remove members, or leave the family.
+- History view totals what you paid by month with optional receipt references and attached proof previews; picking a member shows only their family payments.
+- Bank loans (EMI, daily interest cost, extra-payment savings) and personal friend loans with an optional late-fee ledger you can charge or waive.
 
 ## How it's built
 
@@ -43,20 +42,22 @@ On your laptop, the password is whatever you set in `DEMO_PASSWORD`.
 | Frontend | Next.js 16, React 19, TypeScript, Tailwind CSS |
 | Backend | Python, FastAPI, SQLAlchemy, Alembic |
 | Database | PostgreSQL online (Neon), SQLite on your laptop |
-| Tests | pytest, Playwright |
+| Tests | pytest, Playwright, Node static & receipt checks |
 
 ```mermaid
 flowchart LR
-    Browser["Next.js app"] --> API["FastAPI"]
-    API --> DB["PostgreSQL or SQLite"]
+    Browser["Next.js app + local receipt reader"] --> API["FastAPI + Alembic"]
+    API --> DB["PostgreSQL or SQLite (+ bill_proofs BYTEA/BLOB)"]
 ```
 
 A few choices worth explaining:
 
-- **Money is never a float.** Amounts are stored as exact decimals and handled as whole paise in the browser, so ₹0.10 + ₹0.20 is always ₹0.30.
-- **Never records a bill as paid twice:** blocked by a one-time key per payment, a database row lock, and a database rule that allows only one active payment per bill.
-- **Private means private.** A database rule makes each bill belong to either a person or a family, never both. Someone outside the family gets "not found", not "not allowed", so they can't even tell the bill exists.
-- **Safer logins.** The short-lived login token lives only in memory, never in browser storage. The longer refresh token is an httpOnly cookie, swapped for a new one on every use. If an old one is reused, every session for that user is ended.
+- **Never handles real money.** Users pay directly on the official `https://` biller website or UPI app and confirm it back in Mend; receipt text is parsed locally in the browser.
+- **Money is never a float.** Amounts are stored as exact decimals (`Decimal`) on the server and handled as whole paise in the browser, so ₹0.10 + ₹0.20 is always ₹0.30.
+- **Never records a bill as paid twice:** enforced by a unique active-payment index, database row locks (`SELECT ... FOR UPDATE`), and idempotency keys.
+- **Private means private.** Each bill belongs to either a person or a family, never both. Outsiders and non-owners receive `404` on bills and uploaded receipt images so existence is never leaked.
+- **Safe receipt storage.** Uploaded proof images are verified against PNG/JPEG magic bytes (not file extensions), capped at 1 MB, and served with `X-Content-Type-Options: nosniff`.
+- **Safer logins.** Short-lived access tokens stay in JS memory only; refresh tokens live in `httpOnly` cookies that rotate on every refresh with reuse detection.
 
 ## Run it on your laptop
 
@@ -86,7 +87,7 @@ $env:DEMO_PASSWORD = "ChooseAPassword123"
 python scripts/seed_demo.py --base-url http://localhost:3000
 ```
 
-On a laptop, emails are printed in the terminal. In production the app refuses to start if test settings (test payments, printed emails, default secret keys) are still turned on.
+On a laptop, verification emails are printed in the backend terminal (`EMAIL_PROVIDER="console"`). In production the app refuses to start if test settings or default secrets are enabled.
 
 ## Tests
 
@@ -102,18 +103,16 @@ Two extra checks you can run by hand:
 - `python scripts/verify_postgres.py` runs the migrations against a real PostgreSQL database (set `TEST_DATABASE_URL` first).
 - `node scripts/verify_csp_browser.mjs` opens the app at localhost:3000 (start it first) in a browser and checks the security headers.
 
-GitHub Actions runs the backend tests on PostgreSQL 16 and builds, lints and type-checks the frontend on every push.
-
-Last run: 140 backend tests passed on SQLite (1 PostgreSQL-only test skipped). The browser test walks through signing up, verifying email, adding a bill and paying it, with no errors.
+Last run: 157 backend tests passed on SQLite (1 PostgreSQL-only concurrency test skipped), frontend typecheck + ESLint + 18 static checks + anonymized receipt parser tests passed, and the Playwright end-to-end journey passed with zero unexpected errors and zero CSP violations.
 
 ## Good to know
 
-- **No real money.** Payments use a test (sandbox) UPI provider, and bill fetching (BBPS) is simulated.
-- **Not tried against real services yet:** real email and SMS sending.
-- **Invite links are shared by hand.** The app doesn't email them.
-- **The login limits are kept in memory**, so they work for one server. Running many servers would need Redis.
+- **No automatic bank/biller sync.** Mend cannot log into external Netflix or electricity accounts, and payments are self-reported after paying on the official site.
+- **No external email provider wired yet.** Real email verification OTP delivery needs an external email API (SMTP is blocked on Render's free tier); invites are shared manually by WhatsApp or copied link.
+- **In-memory rate limits**, suitable for a single API instance; multi-instance hosting would require Redis.
 
 ## Timeline
 
 - **Nov 2026:** started, near the end of the main CampusPulse work. The first version is on GitHub from 15 to 16 Nov.
-- **Late Nov to Dec 2026:** friend loans, overdue alerts, database migrations, simpler screens and bug fixes. I did this on my laptop and pushed it to GitHub on 28 Dec, split into commits by topic.
+- **Late Nov to Dec 2026:** friend loans, overdue alerts, database migrations, simpler screens and bug fixes pushed on 28 Dec.
+- **Jan 2027:** replaced the old demo `/pay` flow with direct `https://` biller links + "Did you pay?", added the Members invite/management screen, and added browser receipt parsing plus DB-backed image proof storage.

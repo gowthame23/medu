@@ -9,9 +9,11 @@ import {
   MarkPaidCovers,
 } from "@/lib/api";
 import { parsePositiveRupees, rupees } from "@/lib/money";
+import { parseReceiptText } from "@/lib/receipt";
 import { inputClass, labelClass, errorBox } from "@/components/formStyles";
 import Sheet from "@/components/Sheet";
 import PayerPicker from "@/components/PayerPicker";
+import { validateReceiptImageFile } from "@/components/ReceiptProofSheet";
 
 interface SafeVerifyPaymentModalProps {
   isOpen: boolean;
@@ -21,6 +23,7 @@ interface SafeVerifyPaymentModalProps {
   familyId?: string;
   /** Family login only: the members to choose from as the one who paid. */
   payers?: FamilyMember[];
+  isDemoAccount?: boolean;
   onSuccess: () => void;
 }
 
@@ -38,6 +41,7 @@ export default function SafeVerifyPaymentModal({
   currentMode,
   familyId,
   payers,
+  isDemoAccount = false,
   onSuccess,
 }: SafeVerifyPaymentModalProps) {
   const [amountInput, setAmountInput] = useState(() => bill?.amount ?? "");
@@ -46,11 +50,56 @@ export default function SafeVerifyPaymentModal({
   );
   const [useCustomDate, setUseCustomDate] = useState(false);
   const [customNextDate, setCustomNextDate] = useState("");
+  const [proofReference, setProofReference] = useState("");
+  const [proofFile, setProofFile] = useState<File | null>(null);
+  const [showPasteBox, setShowPasteBox] = useState(false);
+  const [receiptText, setReceiptText] = useState("");
+  const [receiptNote, setReceiptNote] = useState<string | null>(null);
   const [paidBy, setPaidBy] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const [uploadFailed, setUploadFailed] = useState<string | null>(null);
+
   if (!isOpen || !bill) return null;
+
+  const handleParseReceipt = () => {
+    const parsed = parseReceiptText(receiptText);
+    const found: string[] = [];
+    if (parsed.amount) {
+      setAmountInput(parsed.amount);
+      found.push(`amount ${rupees(parsed.amount)}`);
+    }
+    if (parsed.reference) {
+      setProofReference(parsed.reference);
+      found.push(`reference ${parsed.reference}`);
+    }
+    if (parsed.date) {
+      found.push(`date ${parsed.date}`);
+    }
+    setReceiptNote(
+      found.length > 0
+        ? `Filled from receipt: ${found.join(" · ")}.`
+        : "Could not read amount, date or reference from that text. Enter them below.",
+    );
+  };
+
+  const handleImagePick = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0] ?? null;
+    if (!file) {
+      setProofFile(null);
+      return;
+    }
+    const validationErr = validateReceiptImageFile(file);
+    if (validationErr) {
+      setError(validationErr);
+      e.target.value = "";
+      setProofFile(null);
+      return;
+    }
+    setError(null);
+    setProofFile(file);
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -71,19 +120,37 @@ export default function SafeVerifyPaymentModal({
         nextDueDate = customNextDate;
       }
 
+      const trimmedRef = proofReference.trim();
       const payload = {
         amount: normalizedAmount,
         covers,
         ...(nextDueDate ? { next_due_date: nextDueDate } : {}),
+        ...(trimmedRef ? { proof_reference: trimmedRef } : {}),
       };
 
-      if (currentMode === "family" && familyId) {
+      const familyBill = currentMode === "family" && familyId;
+      if (familyBill) {
         await api.families.markBillPaid(familyId, bill.id, {
           ...payload,
           ...(payers ? { paid_by_user_id: paidBy ?? undefined } : {}),
         });
       } else {
         await api.bills.markPersonalPaid(bill.id, payload);
+      }
+
+      // The payment is saved by now, so a failed image must not look like a failed payment.
+      if (proofFile && !isDemoAccount) {
+        try {
+          if (familyBill) {
+            await api.families.uploadBillProof(familyId, bill.id, proofFile);
+          } else {
+            await api.bills.uploadProof(bill.id, proofFile);
+          }
+        } catch (err: unknown) {
+          onSuccess();
+          setUploadFailed(err instanceof Error ? err.message : "Upload failed.");
+          return;
+        }
       }
 
       onSuccess();
@@ -95,6 +162,24 @@ export default function SafeVerifyPaymentModal({
     }
   };
 
+  if (uploadFailed) {
+    return (
+      <Sheet title="Payment saved" onClose={onClose}>
+        <div className={errorBox}>
+          The receipt image did not upload: {uploadFailed}
+        </div>
+        <p className="text-sm text-gray-600">You can add it later from History.</p>
+        <button
+          type="button"
+          onClick={onClose}
+          className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-sm font-medium transition"
+        >
+          Done
+        </button>
+      </Sheet>
+    );
+  }
+
   return (
     <Sheet title="Did you pay?" onClose={onClose}>
       <div className="flex items-center justify-between p-3 rounded-xl bg-gray-50">
@@ -102,11 +187,47 @@ export default function SafeVerifyPaymentModal({
         <span className="font-semibold">{rupees(bill.amount)}</span>
       </div>
 
-      <p className="text-sm text-gray-600">
-        {bill.amount_varies
-          ? "Amount changes each time — enter what you paid."
-          : `Same ${rupees(bill.amount)}, or changed?`}
-      </p>
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-sm text-gray-600">
+          {bill.amount_varies
+            ? "Amount changes each time — enter what you paid."
+            : `Same ${rupees(bill.amount)}, or changed?`}
+        </p>
+        <button
+          type="button"
+          onClick={() => setShowPasteBox((prev) => !prev)}
+          className="text-xs font-medium text-emerald-700 hover:underline shrink-0"
+        >
+          {showPasteBox ? "Hide receipt box" : "Paste receipt"}
+        </button>
+      </div>
+
+      {showPasteBox && (
+        <div className="p-3 rounded-xl bg-emerald-50/60 border border-emerald-100 space-y-2">
+          <label className="block text-xs text-gray-700">
+            Paste UPI SMS or receipt text (read locally in your browser)
+            <textarea
+              rows={3}
+              value={receiptText}
+              onChange={(e) => setReceiptText(e.target.value)}
+              placeholder="e.g. Paid ₹649.00 on 02 Jan 2027, UPI transaction ID: 400219847561"
+              className={`${inputClass} text-xs`}
+            />
+          </label>
+          <div className="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={handleParseReceipt}
+              className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium transition"
+            >
+              Read receipt
+            </button>
+            {receiptNote && (
+              <span className="text-xs text-gray-700 flex-1">{receiptNote}</span>
+            )}
+          </div>
+        </div>
+      )}
 
       <form onSubmit={handleSubmit} className="space-y-3">
         <label className={labelClass}>
@@ -118,6 +239,18 @@ export default function SafeVerifyPaymentModal({
             required
             value={amountInput}
             onChange={(e) => setAmountInput(e.target.value)}
+            className={inputClass}
+          />
+        </label>
+
+        <label className={labelClass}>
+          Receipt / UTR reference (optional)
+          <input
+            type="text"
+            maxLength={100}
+            value={proofReference}
+            onChange={(e) => setProofReference(e.target.value)}
+            placeholder="e.g. 400219847561"
             className={inputClass}
           />
         </label>
@@ -172,6 +305,25 @@ export default function SafeVerifyPaymentModal({
             )}
           </div>
         )}
+
+        <div className="space-y-1">
+          <div className="text-sm text-gray-700">
+            Receipt image (JPG/PNG, max 1 MB, optional)
+          </div>
+          {isDemoAccount ? (
+            <div className="text-xs text-gray-500">
+              Receipt image upload is disabled on demo logins.
+            </div>
+          ) : (
+            <input
+              type="file"
+              accept="image/png,image/jpeg,.png,.jpg,.jpeg"
+              onChange={handleImagePick}
+              aria-label="Receipt image"
+              className="block w-full text-xs text-gray-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border file:border-gray-200 file:bg-white file:text-xs file:font-medium file:text-gray-700 hover:file:bg-gray-50"
+            />
+          )}
+        </div>
 
         {payers && (
           <PayerPicker

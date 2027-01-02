@@ -9,6 +9,7 @@ from app.models.bill import UpcomingRadar
 from app.models.user import User
 from app.repositories.bill import BillRepository, mask_consumer_number
 from app.repositories.payment import PaymentRepository
+from app.services.proof import ProofService
 from app.schemas.bill import (
     UpcomingRadarResponse,
     UpcomingRadarDetailResponse,
@@ -26,6 +27,7 @@ class BillService:
         self, bill: UpcomingRadar, include_full_consumer: bool = False
     ) -> UpcomingRadarResponse:
         payment = await self.bill_repo.get_latest_successful_payment(bill.id)
+        has_proof = await ProofService(self.db).has_proof(bill.id)
         is_paid = bill.bill_status in ("PAID", "PAID_UNVERIFIED")
         masked = mask_consumer_number(bill.consumer_number)
 
@@ -51,6 +53,8 @@ class BillService:
             if payment
             else None,
             "payment_reference": payment.payment_reference if payment else None,
+            "proof_reference": payment.proof_reference if payment else None,
+            "has_proof": has_proof,
         }
 
         if include_full_consumer:
@@ -113,6 +117,7 @@ class BillService:
         amount: Optional[Decimal] = None,
         covers: Optional[str] = None,
         next_due_date: Optional[date] = None,
+        proof_reference: Optional[str] = None,
         ip_address: Optional[str] = None,
     ) -> UpcomingRadarResponse:
         from app.services.payment import PaymentService
@@ -125,6 +130,7 @@ class BillService:
             amount=amount,
             covers=covers,
             next_due_date=next_due_date,
+            proof_reference=proof_reference,
             ip_address=ip_address,
         )
         return await self._enrich_bill_response(updated)
@@ -187,6 +193,7 @@ class BillService:
         amount: Optional[Decimal] = None,
         covers: Optional[str] = None,
         next_due_date: Optional[date] = None,
+        proof_reference: Optional[str] = None,
         ip_address: Optional[str] = None,
     ) -> UpcomingRadarResponse:
         from app.services.payment import PaymentService
@@ -200,6 +207,7 @@ class BillService:
             amount=amount,
             covers=covers,
             next_due_date=next_due_date,
+            proof_reference=proof_reference,
             ip_address=ip_address,
         )
         return await self._enrich_bill_response(updated)

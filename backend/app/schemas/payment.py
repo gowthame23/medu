@@ -30,6 +30,7 @@ class PaymentHistoryItemResponse(StrictBaseModel):
     amount: Money
     status: str
     payment_reference: Optional[str]
+    proof_reference: Optional[str] = None
     paid_by_display_name: Optional[str]
     verified_timestamp: Optional[datetime]
     created_at: datetime

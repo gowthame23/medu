@@ -59,9 +59,12 @@ const routes = [
   "src/lib/api.ts",
   "src/context/AuthContext.tsx",
   "src/lib/services.ts",
+  "src/lib/receipt.ts",
   "src/components/DashboardView.tsx",
+  "src/components/MembersView.tsx",
   "src/components/LiabilitiesVaultView.tsx",
   "src/components/SafeVerifyPaymentModal.tsx",
+  "src/components/ReceiptProofSheet.tsx",
 ];
 
 for (const r of routes) {

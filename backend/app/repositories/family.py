@@ -51,15 +51,22 @@ class FamilyRepository:
         self, user_id: uuid.UUID
     ) -> List[Tuple[FamilyGroup, str, int]]:
         """Returns list of (FamilyGroup, user_role, member_count)."""
+        count_subq = (
+            select(
+                FamilyMember.family_group_id.label("fg_id"),
+                func.count(FamilyMember.id).label("member_count"),
+            )
+            .group_by(FamilyMember.family_group_id)
+            .subquery()
+        )
         query = (
             select(
                 FamilyGroup,
                 FamilyMember.role,
-                func.count(FamilyMember.id)
-                .over(partition_by=FamilyGroup.id)
-                .label("count"),
+                count_subq.c.member_count,
             )
             .join(FamilyMember, FamilyMember.family_group_id == FamilyGroup.id)
+            .join(count_subq, count_subq.c.fg_id == FamilyGroup.id)
             .where(FamilyMember.user_id == user_id, FamilyGroup.deleted_at == None)
         )
         result = await self.db.execute(query)

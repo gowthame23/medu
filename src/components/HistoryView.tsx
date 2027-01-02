@@ -1,14 +1,18 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
+import { FileImage } from "lucide-react";
 import { BillRadarItem } from "@/lib/api";
 import { toPaise, formatPaise, rupees } from "@/lib/money";
+import ReceiptProofSheet from "@/components/ReceiptProofSheet";
 
 interface HistoryViewProps {
   title: string;
   note: string;
   /** Paid bills of one person. */
   payments: BillRadarItem[];
+  isDemoAccount?: boolean;
+  onRefresh?: () => void;
 }
 
 const monthLabel = (d: Date) =>
@@ -22,7 +26,10 @@ export default function HistoryView({
   title,
   note,
   payments,
+  isDemoAccount = false,
+  onRefresh,
 }: HistoryViewProps) {
+  const [proofBill, setProofBill] = useState<BillRadarItem | null>(null);
   // Newest first, then grouped by the month the payment was made.
   const sorted = payments
     .filter((b) => b.paid_at)
@@ -95,16 +102,43 @@ export default function HistoryView({
                       : "online"}
                     {" · "}
                     {bill.family_group_id ? "family bill" : "private bill"}
+                    {bill.proof_reference ? ` · Ref: ${bill.proof_reference}` : ""}
                   </div>
                 </div>
-                <div className="font-semibold shrink-0">
-                  {rupees(bill.amount)}
+                <div className="flex items-center gap-3 shrink-0">
+                  {(bill.has_proof || !isDemoAccount) && (
+                    <button
+                      type="button"
+                      onClick={() => setProofBill(bill)}
+                      title={bill.has_proof ? "View receipt" : "Attach receipt"}
+                      aria-label={
+                        bill.has_proof
+                          ? `View receipt for ${bill.title}`
+                          : `Attach receipt for ${bill.title}`
+                      }
+                      className="text-xs text-emerald-700 hover:underline inline-flex items-center gap-1"
+                    >
+                      <FileImage className="w-3.5 h-3.5" />
+                      {bill.has_proof ? "Receipt" : "Attach"}
+                    </button>
+                  )}
+                  <div className="font-semibold">
+                    {rupees(bill.amount)}
+                  </div>
                 </div>
               </li>
             ))}
           </ul>
         </section>
       ))}
+
+      <ReceiptProofSheet
+        key={proofBill?.id ?? "none"}
+        bill={proofBill}
+        isDemoAccount={isDemoAccount}
+        onClose={() => setProofBill(null)}
+        onUploaded={() => onRefresh?.()}
+      />
     </div>
   );
 }

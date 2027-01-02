@@ -22,10 +22,10 @@ interface RequestOptions extends RequestInit {
   retryOn401?: boolean;
 }
 
-export async function apiClient<T>(
+async function authFetch(
   endpoint: string,
   options: RequestOptions = {},
-): Promise<T> {
+): Promise<Response> {
   const {
     skipAuth = false,
     retryOn401 = true,
@@ -85,11 +85,24 @@ export async function apiClient<T>(
     throw err;
   }
 
+  return res;
+}
+
+export async function apiClient<T>(
+  endpoint: string,
+  options: RequestOptions = {},
+): Promise<T> {
+  const res = await authFetch(endpoint, options);
   if (res.status === 204) {
     return null as unknown as T;
   }
-
   return res.json() as Promise<T>;
+}
+
+async function fetchBlobUrl(endpoint: string): Promise<string> {
+  const res = await authFetch(endpoint, { method: "GET" });
+  const blob = await res.blob();
+  return URL.createObjectURL(blob);
 }
 
 /**
@@ -139,6 +152,7 @@ export interface UserProfile {
   created_at: string;
   email_verified: boolean;
   has_private_space?: boolean;
+  is_demo_account?: boolean;
 }
 
 export interface NotificationItem {
@@ -173,6 +187,16 @@ export interface BillRadarItem {
   created_at: string;
   paid_by_display_name?: string | null;
   payment_reference?: string | null;
+  proof_reference?: string | null;
+  has_proof?: boolean;
+}
+
+export interface BillProofMetadata {
+  id: string;
+  bill_id: string;
+  content_type: string;
+  file_size: number;
+  created_at: string;
 }
 
 export type MarkPaidCovers = "ONCE" | "MONTHLY" | "QUARTERLY" | "YEARLY";
@@ -181,6 +205,7 @@ export interface MarkPaidPayload {
   amount?: string;
   covers?: MarkPaidCovers;
   next_due_date?: string;
+  proof_reference?: string;
 }
 
 export interface FamilyMarkPaidPayload extends MarkPaidPayload {
@@ -204,6 +229,17 @@ export interface FamilyMember {
   role: "ADMIN" | "MEMBER";
   joined_at: string;
   is_family_account?: boolean;
+  is_demo_account?: boolean;
+}
+
+export interface FamilyInvitationItem {
+  id: string;
+  family_group_id: string;
+  email: string;
+  status: "PENDING" | "ACCEPTED" | "REVOKED" | string;
+  expires_at: string;
+  created_at: string;
+  invite_token?: string | null;
 }
 
 export type LoanDirection = "BORROWED" | "LENT";
@@ -363,6 +399,15 @@ export const api = {
       apiClient<void>(`/bills/${id}`, {
         method: "DELETE",
       }),
+    uploadProof: (id: string, file: File) => {
+      const form = new FormData();
+      form.append("file", file);
+      return apiClient<BillProofMetadata>(`/bills/${id}/proof`, {
+        method: "POST",
+        body: form,
+      });
+    },
+    fetchProofUrl: (id: string) => fetchBlobUrl(`/bills/${id}/proof`),
   },
 
   families: {
@@ -376,13 +421,36 @@ export const api = {
       apiClient<FamilyMember[]>(`/families/${familyId}/members`),
     // The server returns the raw token only once, on creation.
     invite: (familyId: string, email: string) =>
-      apiClient<{ id: string; email: string; invite_token: string }>(
+      apiClient<FamilyInvitationItem>(
         `/families/${familyId}/invitations`,
         {
           method: "POST",
           body: JSON.stringify({ email }),
         },
       ),
+    listInvitations: (familyId: string) =>
+      apiClient<FamilyInvitationItem[]>(`/families/${familyId}/invitations`),
+    cancelInvitation: (familyId: string, invitationId: string) =>
+      apiClient<void>(`/families/${familyId}/invitations/${invitationId}`, {
+        method: "DELETE",
+      }),
+    updateMemberRole: (
+      familyId: string,
+      userId: string,
+      role: "ADMIN" | "MEMBER",
+    ) =>
+      apiClient<FamilyMember>(`/families/${familyId}/members/${userId}`, {
+        method: "PATCH",
+        body: JSON.stringify({ role }),
+      }),
+    removeMember: (familyId: string, userId: string) =>
+      apiClient<void>(`/families/${familyId}/members/${userId}`, {
+        method: "DELETE",
+      }),
+    leave: (familyId: string) =>
+      apiClient<void>(`/families/${familyId}/leave`, {
+        method: "POST",
+      }),
     acceptInvite: (token: string) =>
       apiClient<FamilyGroup>("/invitations/accept", {
         method: "POST",
@@ -444,6 +512,19 @@ export const api = {
       apiClient<void>(`/families/${familyId}/bills/${billId}`, {
         method: "DELETE",
       }),
+    uploadBillProof: (familyId: string, billId: string, file: File) => {
+      const form = new FormData();
+      form.append("file", file);
+      return apiClient<BillProofMetadata>(
+        `/families/${familyId}/bills/${billId}/proof`,
+        {
+          method: "POST",
+          body: form,
+        },
+      );
+    },
+    fetchBillProofUrl: (familyId: string, billId: string) =>
+      fetchBlobUrl(`/families/${familyId}/bills/${billId}/proof`),
     getPaymentHistory: (familyId: string, limit = 50, offset = 0) =>
       apiClient<
         Array<{

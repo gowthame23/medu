@@ -1,6 +1,7 @@
 import uuid
 from typing import List, Tuple, Optional
-from fastapi import APIRouter, Body, Depends, Header, Query, Request, status
+from fastapi import APIRouter, Body, Depends, File, Header, Query, Request, UploadFile, status
+from fastapi.responses import Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
@@ -12,6 +13,7 @@ from app.models.user import User
 from app.models.family import FamilyMember
 from app.services.bill import BillService
 from app.services.payment import PaymentService
+from app.services.proof import ProofService
 from app.schemas.bill import (
     UpcomingRadarCreateRequest,
     UpcomingRadarUpdateRequest,
@@ -20,6 +22,7 @@ from app.schemas.bill import (
     FamilyMarkPaidRequest,
     MockBBPSFetchRequest,
     FetchedBillResponse,
+    BillProofMetadataResponse,
 )
 from app.schemas.payment import (
     PaymentResponse,
@@ -196,6 +199,7 @@ async def mark_family_bill_paid(
         amount=data.amount if data else None,
         covers=data.covers.value if data and data.covers else None,
         next_due_date=data.next_due_date if data else None,
+        proof_reference=data.proof_reference if data else None,
         ip_address=get_client_ip(request),
     )
 
@@ -236,12 +240,49 @@ async def list_family_payments(
             amount=txn.amount,
             status=txn.status,
             payment_reference=txn.payment_reference,
+            proof_reference=txn.proof_reference,
             paid_by_display_name=txn.paid_by_display_name_snapshot,
             verified_timestamp=txn.verified_timestamp,
             created_at=txn.created_at,
         )
         for txn, title in rows
     ]
+
+
+@router.post("/bills/{bid}/proof", response_model=BillProofMetadataResponse)
+async def upload_family_bill_proof(
+    id: uuid.UUID,
+    bid: uuid.UUID,
+    request: Request,
+    file: UploadFile = File(...),
+    auth_data: Tuple[User, FamilyMember] = Depends(require_family_member),
+    db: AsyncSession = Depends(get_db),
+):
+    member_user, _ = auth_data
+    await BillService(db).get_family_bill(id, bid)
+    return await ProofService(db).upload_proof(
+        bid, member_user, file, ip_address=get_client_ip(request)
+    )
+
+
+@router.get("/bills/{bid}/proof")
+async def get_family_bill_proof(
+    id: uuid.UUID,
+    bid: uuid.UUID,
+    auth_data: Tuple[User, FamilyMember] = Depends(require_family_member),
+    db: AsyncSession = Depends(get_db),
+):
+    await BillService(db).get_family_bill(id, bid)
+    proof = await ProofService(db).get_proof(bid)
+    return Response(
+        content=proof.file_bytes,
+        media_type=proof.content_type,
+        headers={
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "private, max-age=300",
+            "Content-Disposition": "inline",
+        },
+    )
 
 
 @router.post("/bills/fetch-bbps", response_model=FetchedBillResponse)

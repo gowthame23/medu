@@ -1,13 +1,13 @@
 "use client";
 
 import React from "react";
-import { Receipt, Landmark, History } from "lucide-react";
+import { Receipt, Landmark, History, Users } from "lucide-react";
 import { FamilyMember } from "@/lib/api";
 
 interface MobileNavBarProps {
   currentMode: "individual" | "family";
-  activeTab: "dashboard" | "vault" | "history";
-  setActiveTab: (tab: "dashboard" | "vault" | "history") => void;
+  activeTab: "dashboard" | "vault" | "history" | "members";
+  setActiveTab: (tab: "dashboard" | "vault" | "history" | "members") => void;
   unpaidCount: number;
   familyOnly: boolean;
   /** Family members, listed under Bills on wide screens. Empty in "Me" mode. */
@@ -30,7 +30,7 @@ export default function MobileNavBar({
   const showLoans = currentMode === "individual";
 
   const item = (
-    tab: "dashboard" | "vault" | "history",
+    tab: "dashboard" | "vault" | "history" | "members",
     label: string,
     Icon: typeof Receipt,
     badge = 0,
@@ -87,6 +87,7 @@ export default function MobileNavBar({
             ))}
           </div>
         )}
+        {currentMode === "family" && item("members", "Members", Users)}
         {showLoans && item("vault", "Loans", Landmark)}
         {showLoans && item("history", "History", History)}
       </div>

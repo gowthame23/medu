@@ -4,7 +4,7 @@ from typing import Optional, List
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import generate_secure_token, hash_token, hash_audit_email
-from app.core.deps import is_family_only
+from app.core.deps import is_family_only, is_locked_demo_account
 from app.core.errors import (
     ConflictException,
     ForbiddenException,
@@ -100,6 +100,7 @@ class FamilyService:
                     role=member.role,
                     joined_at=member.joined_at,
                     is_family_account=is_family_only(user),
+                    is_demo_account=is_locked_demo_account(user),
                 )
             )
         return result
@@ -227,6 +228,28 @@ class FamilyService:
             invitation.family_group_id, accepting_user.id
         )
 
+    async def revoke_invitation(
+        self,
+        group_id: uuid.UUID,
+        invitation_id: uuid.UUID,
+        acting_admin: User,
+        ip_address: Optional[str] = None,
+    ) -> None:
+        revoked = await self.family_repo.revoke_invitation(group_id, invitation_id)
+        if not revoked:
+            raise ResourceNotFoundException(
+                "Invitation", "Pending invitation not found."
+            )
+        await self.audit_repo.log_action(
+            action="INVITATION_REVOKED",
+            entity_type="invitation",
+            entity_id=str(invitation_id),
+            user_id=acting_admin.id,
+            metadata_json={"family_group_id": str(group_id)},
+            ip_address=ip_address,
+            commit=True,
+        )
+
     async def update_member_role(
         self,
         group_id: uuid.UUID,
@@ -241,6 +264,21 @@ class FamilyService:
         if not target_membership:
             raise ResourceNotFoundException(
                 "Member", "Target member not found in this group."
+            )
+
+        target_user = await self.user_repo.get_by_id(target_user_id)
+        if not target_user:
+            raise ResourceNotFoundException(
+                "Member", "Target member not found in this group."
+            )
+
+        if is_locked_demo_account(target_user):
+            raise ForbiddenException(
+                "Demo logins cannot have their role changed."
+            )
+        if is_family_only(target_user) and new_role == FamilyRole.ADMIN:
+            raise ForbiddenException(
+                "The shared Family login cannot be made an admin."
             )
 
         # Last admin guard
@@ -258,7 +296,6 @@ class FamilyService:
         updated = await self.family_repo.update_member_role(
             group_id, target_user_id, new_role
         )
-        target_user = await self.user_repo.get_by_id(target_user_id)
 
         role_str = new_role.value if hasattr(new_role, "value") else str(new_role)
         await self.audit_repo.log_action(
@@ -278,6 +315,8 @@ class FamilyService:
             display_name=target_user.display_name,
             role=updated.role,
             joined_at=updated.joined_at,
+            is_family_account=is_family_only(target_user),
+            is_demo_account=is_locked_demo_account(target_user),
         )
 
     async def remove_member(
@@ -293,6 +332,12 @@ class FamilyService:
         if not target_membership:
             raise ResourceNotFoundException(
                 "Member", "Target member not found in this group."
+            )
+
+        target_user = await self.user_repo.get_by_id(target_user_id)
+        if target_user and is_locked_demo_account(target_user):
+            raise ForbiddenException(
+                "Demo logins cannot be removed from the family."
             )
 
         # Last admin guard
@@ -319,6 +364,11 @@ class FamilyService:
         membership = await self.family_repo.get_membership(group_id, acting_user.id)
         if not membership:
             raise ResourceNotFoundException("FamilyGroup", "Group not found")
+
+        if is_locked_demo_account(acting_user):
+            raise ForbiddenException(
+                "Demo logins cannot leave the family."
+            )
 
         # Last admin guard
         if membership.role == FamilyRole.ADMIN.value:

@@ -9,6 +9,7 @@ from app.models.family import (
 )
 from app.models.bill import UpcomingRadar, BillReminder
 from app.models.payment import PaymentTransaction, PaymentEvent
+from app.models.proof import BillProof
 from app.models.liability import (
     LiabilitiesVault,
     LoanPayment,
@@ -35,6 +36,7 @@ __all__ = [
     "BillReminder",
     "PaymentTransaction",
     "PaymentEvent",
+    "BillProof",
     "LiabilitiesVault",
     "LoanPayment",
     "LoanPrepayment",

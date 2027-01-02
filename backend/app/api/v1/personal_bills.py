@@ -1,6 +1,7 @@
 import uuid
 from typing import List, Optional
-from fastapi import APIRouter, Body, Depends, Header, Query, Request, status
+from fastapi import APIRouter, Body, Depends, File, Header, Query, Request, UploadFile, status
+from fastapi.responses import Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
@@ -9,12 +10,14 @@ from app.core.rate_limit import get_client_ip
 from app.models.user import User
 from app.services.bill import BillService
 from app.services.payment import PaymentService
+from app.services.proof import ProofService
 from app.schemas.bill import (
     UpcomingRadarCreateRequest,
     UpcomingRadarUpdateRequest,
     UpcomingRadarResponse,
     UpcomingRadarDetailResponse,
     MarkPaidRequest,
+    BillProofMetadataResponse,
 )
 from app.schemas.payment import PaymentResponse
 
@@ -153,6 +156,7 @@ async def mark_personal_bill_paid(
         amount=data.amount if data else None,
         covers=data.covers.value if data and data.covers else None,
         next_due_date=data.next_due_date if data else None,
+        proof_reference=data.proof_reference if data else None,
         ip_address=ip_addr,
     )
 
@@ -168,4 +172,37 @@ async def cancel_personal_bill_payment(
     ip_addr = get_client_ip(request)
     return await service.cancel_pending_payment(
         bill_id=id, user=current_user, ip_address=ip_addr
+    )
+
+
+@router.post("/{id}/proof", response_model=BillProofMetadataResponse)
+async def upload_personal_bill_proof(
+    id: uuid.UUID,
+    request: Request,
+    file: UploadFile = File(...),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    await BillService(db).get_personal_bill(current_user.id, id)
+    return await ProofService(db).upload_proof(
+        id, current_user, file, ip_address=get_client_ip(request)
+    )
+
+
+@router.get("/{id}/proof")
+async def get_personal_bill_proof(
+    id: uuid.UUID,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    await BillService(db).get_personal_bill(current_user.id, id)
+    proof = await ProofService(db).get_proof(id)
+    return Response(
+        content=proof.file_bytes,
+        media_type=proof.content_type,
+        headers={
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "private, max-age=300",
+            "Content-Disposition": "inline",
+        },
     )

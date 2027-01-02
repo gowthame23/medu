@@ -240,6 +240,26 @@ async function runE2E() {
     await page.waitForSelector('div[role="dialog"]:has-text("Did you pay?")', {
       timeout: 8000,
     });
+
+    // Paste a receipt, extract details, and attach a small PNG proof image
+    await page.click('div[role="dialog"] button:has-text("Paste receipt")');
+    await page.fill(
+      'div[role="dialog"] textarea',
+      "Paid ₹1,200.00 on 02 Jan 2027\nUPI transaction ID: E2ETXN99887766",
+    );
+    await page.click('div[role="dialog"] button:has-text("Read receipt")');
+    await page.waitForSelector("text=E2ETXN99887766", { timeout: 4000 });
+    const tinyPng = Buffer.from([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d,
+      0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+      0x08, 0x02, 0x00, 0x00, 0x00, 0x90, 0x77, 0x53, 0xde,
+    ]);
+    await page.setInputFiles('div[role="dialog"] input[type="file"]', {
+      name: "receipt.png",
+      mimeType: "image/png",
+      buffer: tinyPng,
+    });
+
     await page.click('div[role="dialog"] button:has-text("Yes, I paid")');
     await page.waitForSelector('div[role="dialog"]', {
       state: "detached",
@@ -253,10 +273,34 @@ async function runE2E() {
     await page.click('button:text-is("All")');
     await page.waitForTimeout(500);
 
-    // Verify paid bill card now shows Marked paid
+    // Verify paid bill card now shows Marked paid + proof reference and opens stored image
     const paidCard = billCard.filter({ hasText: "Marked paid" });
     await paidCard.waitFor({ state: "visible", timeout: 8000 });
-    console.log("  -> Bill card updated to 'Marked paid'.");
+    await paidCard.locator("text=E2ETXN99887766").waitFor({ state: "visible" });
+    await paidCard.locator('button:has-text("View receipt")').click();
+    await page.waitForSelector('div[role="dialog"] img[src^="blob:"]', {
+      timeout: 8000,
+    });
+    await page.click('div[role="dialog"] button[aria-label="Close"]');
+    await page.waitForSelector('div[role="dialog"]', { state: "detached" });
+    console.log("  -> Bill card updated to 'Marked paid', reference and receipt image verified.");
+
+    // STEP 6.5: Family Members screen (invite + WhatsApp link + cancel)
+    console.log("  -> Step 6.5: Verifying Family Members screen and invite flow...");
+    await page.click('header button:has-text("Family")');
+    await page.click('nav button:has-text("Members")');
+    await page.waitForSelector('[data-testid="members-list"]', { timeout: 8000 });
+    await page.fill('input[aria-label="Email to invite"]', "friend.e2e@example.com");
+    await page.click('button:has-text("Invite")');
+    await page.waitForSelector('[data-testid="invite-link"]', { timeout: 8000 });
+    const waHref = await page.locator('a:has-text("Share on WhatsApp")').getAttribute("href");
+    if (!waHref || !waHref.startsWith("https://wa.me/?text=")) {
+      throw new Error(`Unexpected WhatsApp link: ${waHref}`);
+    }
+    page.once("dialog", (d) => d.accept());
+    await page.click('button:has-text("Cancel")');
+    await page.waitForSelector("text=Pending invites", { state: "detached" });
+    console.log("  -> Members list, WhatsApp share link, and invite cancellation verified.");
 
     // STEP 7: Final Logout
     console.log("  -> Step 7: Final sign out...");

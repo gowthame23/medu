@@ -40,6 +40,7 @@ class FamilyMemberResponse(StrictBaseModel):
     role: str
     joined_at: datetime
     is_family_account: bool = False
+    is_demo_account: bool = False
 
 
 class FamilyGroupResponse(StrictBaseModel):
