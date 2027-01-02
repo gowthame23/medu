@@ -11,6 +11,7 @@ from decimal import Decimal
 import pytest
 from httpx import AsyncClient
 
+from app.core.dates import local_today
 from app.services.liability import calculate_late_fee, days_late, settlement_mode
 
 
@@ -260,7 +261,8 @@ async def test_settlement_refusals(client: AsyncClient, create_user_fixture):
     assert "WAIVED_EXCEEDS_FEE" in res.text
 
     # No future dates, no dates before the loan started.
-    future = (date.today() + timedelta(days=1)).isoformat()
+    # Tomorrow as the app sees it (Asia/Kolkata); the test machine may be on UTC.
+    future = (local_today("Asia/Kolkata") + timedelta(days=1)).isoformat()
     assert (await _settle(client, headers, loan["id"], paid_date=future)).status_code == 422
     assert (await _settle(client, headers, loan["id"], paid_date="2026-01-15")).status_code == 422
 
