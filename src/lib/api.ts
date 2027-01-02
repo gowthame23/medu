@@ -183,6 +183,7 @@ export interface BillRadarItem {
   recurrence_interval: string;
   is_paid: boolean;
   paid_at?: string | null;
+  paid_time?: string | null;
   paid_by_user_id?: string | null;
   created_at: string;
   paid_by_display_name?: string | null;
@@ -206,6 +207,8 @@ export interface MarkPaidPayload {
   covers?: MarkPaidCovers;
   next_due_date?: string;
   proof_reference?: string;
+  paid_on?: string;
+  paid_time?: string;
 }
 
 export interface FamilyMarkPaidPayload extends MarkPaidPayload {
@@ -387,6 +390,11 @@ export const api = {
         method: "POST",
         headers: { "Idempotency-Key": idempotencyKey },
       }),
+    updatePersonal: (id: string, payload: BillUpdatePayload) =>
+      apiClient<BillRadarItem>(`/bills/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify(payload),
+      }),
     markPersonalPaid: (
       id: string,
       payload?: MarkPaidPayload,
@@ -495,6 +503,11 @@ export const api = {
         method: "POST",
         headers: { "Idempotency-Key": idempotencyKey },
         body: JSON.stringify({ paid_by_user_id: paidByUserId ?? null }),
+      }),
+    updateBill: (familyId: string, billId: string, payload: BillUpdatePayload) =>
+      apiClient<BillRadarItem>(`/families/${familyId}/bills/${billId}`, {
+        method: "PATCH",
+        body: JSON.stringify(payload),
       }),
     markBillPaid: (
       familyId: string,
@@ -645,3 +658,13 @@ export const api = {
       }),
   },
 };
+
+export interface BillUpdatePayload {
+  title?: string;
+  amount?: string;
+  due_date?: string;
+  website_url?: string | null;
+  amount_varies?: boolean;
+  category?: string;
+  recurrence_interval?: string;
+}

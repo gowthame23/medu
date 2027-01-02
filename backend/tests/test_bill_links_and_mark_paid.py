@@ -250,3 +250,40 @@ async def test_custom_next_due_date_once_duplicate_and_privacy_isolation(
     assert next_fbill["due_date"] == "2027-03-08"
     assert next_fbill["amount"] == "849.00"
     assert next_fbill["website_url"] == "https://www.jio.com/selfcare/recharge/fiber/"
+
+
+@pytest.mark.asyncio
+async def test_editing_the_due_date_moves_the_repeat_day(client: AsyncClient, create_user_fixture):
+    _, token = await create_user_fixture("edit-day@example.com", "Editor")
+    headers = {"Authorization": f"Bearer {token}"}
+    body = {"title": "Rent", "amount": "100.00", "due_date": "2027-01-05", "recurrence_interval": "MONTHLY"}
+    bill = (await client.post("/api/v1/bills", json=body, headers=headers)).json()
+    res = await client.patch(f"/api/v1/bills/{bill['id']}", json={"due_date": "2027-01-20"}, headers=headers)
+    assert res.status_code == 200
+    assert (await client.post(f"/api/v1/bills/{bill['id']}/mark-paid", headers=headers)).status_code == 200
+    bills = (await client.get("/api/v1/bills", headers=headers)).json()
+    assert [b["due_date"] for b in bills if not b["is_paid"]] == ["2027-02-20"]
+
+
+@pytest.mark.asyncio
+async def test_optional_payment_date_and_time(client: AsyncClient, create_user_fixture):
+    _, token = await create_user_fixture("paid-when@example.com", "Payer")
+    headers = {"Authorization": f"Bearer {token}"}
+
+    async def add(title):
+        body = {"title": title, "amount": "10.00", "due_date": "2027-01-15"}
+        return (await client.post("/api/v1/bills", json=body, headers=headers)).json()["id"]
+
+    timed = await add("Timed")
+    res = await client.post(f"/api/v1/bills/{timed}/mark-paid", json={"paid_on": "2026-12-30", "paid_time": "10:32"}, headers=headers)
+    assert res.status_code == 200
+    assert res.json()["paid_time"] == "10:32"
+    assert res.json()["paid_at"].startswith("2026-12-30T05:02")  # 10:32 India time in UTC
+
+    plain = await add("Offline")
+    res = await client.post(f"/api/v1/bills/{plain}/mark-paid", headers=headers)
+    assert res.status_code == 200 and res.json()["paid_time"] is None
+
+    later = await add("Future")
+    for bad in ({"paid_on": "2099-01-01"}, {"paid_time": "25:00"}):
+        assert (await client.post(f"/api/v1/bills/{later}/mark-paid", json=bad, headers=headers)).status_code == 422

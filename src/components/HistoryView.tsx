@@ -96,6 +96,7 @@ export default function HistoryView({
                       day: "numeric",
                       month: "short",
                     })}
+                    {bill.paid_time ? `, ${bill.paid_time}` : ""}
                     {" · "}
                     {bill.bill_status === "PAID_UNVERIFIED"
                       ? "offline"

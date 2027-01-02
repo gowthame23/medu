@@ -92,4 +92,15 @@ for (const unclear of [
   );
 }
 
+for (const [text, time] of [
+  ["2 Jan 2027, 10:32 AM", "10:32"],
+  ["Paid at 9:05 pm", "21:05"],
+  ["12:10 am", "00:10"],
+  ["Time 23:45:10", "23:45"],
+  ["no time here 02-01-2027", null],
+]) {
+  const got = parseReceiptText(text).time;
+  if (got !== time) throw new Error(`time for "${text}": ${got}, expected ${time}`);
+}
+
 console.log("ALL_RECEIPT_PARSER_TESTS_PASSED");

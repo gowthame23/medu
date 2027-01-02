@@ -157,6 +157,8 @@ async def mark_personal_bill_paid(
         covers=data.covers.value if data and data.covers else None,
         next_due_date=data.next_due_date if data else None,
         proof_reference=data.proof_reference if data else None,
+        paid_on=data.paid_on if data else None,
+        paid_time=data.paid_time if data else None,
         ip_address=ip_addr,
     )
 

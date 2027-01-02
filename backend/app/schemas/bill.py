@@ -98,6 +98,7 @@ class UpcomingRadarResponse(StrictBaseModel):
     bill_status: str  # UNPAID, PAID, OVERDUE
     recurrence_interval: str
     is_paid: bool
+    paid_time: Optional[str] = None
     paid_at: Optional[datetime]
     created_at: datetime
 
@@ -124,6 +125,9 @@ class MarkPaidRequest(StrictBaseModel):
     amount: Optional[PositiveMoney] = None
     covers: Optional[MarkPaidCovers] = None
     next_due_date: Optional[date] = None
+    # When it was actually paid, if known; otherwise "now" is recorded.
+    paid_on: Optional[date] = None
+    paid_time: Optional[str] = Field(None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
     proof_reference: Optional[str] = Field(None, max_length=100)
 
     @field_validator("proof_reference")

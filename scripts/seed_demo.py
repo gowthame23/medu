@@ -64,7 +64,7 @@ def money(value: float) -> str:
 
 # Payment pages for some sample bills, so the demo shows the Pay button.
 DEMO_LINKS = {
-    "Broadband": "https://www.airtel.in/broadband-bill-payment",
+    "Broadband": "https://www.airtel.in/broadband-bill-pay",
     "Streaming plan": "https://www.netflix.com/youraccount",
     "Phone recharge": "https://www.jio.com/selfcare/recharge/mobility/",
 }

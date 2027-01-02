@@ -2,7 +2,7 @@
 
 import React, { useMemo, useState } from "react";
 import { Loader2, Search } from "lucide-react";
-import { api } from "@/lib/api";
+import { api, BillRadarItem } from "@/lib/api";
 import { localToday } from "@/lib/dates";
 import { parsePositiveRupees } from "@/lib/money";
 import {
@@ -25,6 +25,8 @@ interface AddRadarModalProps {
   onSuccess: () => void;
   currentMode: "individual" | "family";
   familyId?: string;
+  /** Set to change an existing bill instead of adding one. */
+  editBill?: BillRadarItem;
 }
 
 type RecurrenceOption = "NONE" | "MONTHLY" | "QUARTERLY" | "YEARLY";
@@ -35,19 +37,28 @@ export default function AddRadarModal({
   onSuccess,
   currentMode,
   familyId,
+  editBill,
 }: AddRadarModalProps) {
   const [searchQuery, setSearchQuery] = useState("");
-  const [showSuggestions, setShowSuggestions] = useState(true);
+  const [showSuggestions, setShowSuggestions] = useState(!editBill);
   const [selectedHint, setSelectedHint] = useState<string | null>(null);
 
-  const [title, setTitle] = useState("");
-  const [amount, setAmount] = useState("");
-  const [dueDate, setDueDate] = useState(() => localToday(1));
-  const [websiteUrl, setWebsiteUrl] = useState("");
-  const [amountVaries, setAmountVaries] = useState(false);
-  const [category, setCategory] = useState<ServiceCategory>("utility");
+  const [title, setTitle] = useState(editBill?.title ?? "");
+  const [amount, setAmount] = useState(editBill?.amount ?? "");
+  const [dueDate, setDueDate] = useState(
+    () => editBill?.due_date ?? localToday(1),
+  );
+  const [websiteUrl, setWebsiteUrl] = useState(editBill?.website_url ?? "");
+  const [amountVaries, setAmountVaries] = useState(
+    editBill?.amount_varies ?? false,
+  );
+  const [category, setCategory] = useState<ServiceCategory>(
+    (editBill?.category as ServiceCategory) ?? "utility",
+  );
   const [recurrenceInterval, setRecurrenceInterval] =
-    useState<RecurrenceOption>("MONTHLY");
+    useState<RecurrenceOption>(
+      (editBill?.recurrence_interval as RecurrenceOption) ?? "MONTHLY",
+    );
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -120,7 +131,22 @@ export default function AddRadarModal({
         recurrence_interval: recurrenceInterval,
       };
 
-      if (currentMode === "family" && familyId) {
+      if (editBill) {
+        // Send the date and repeat only when changed, so the repeat day is kept.
+        const changes = {
+          ...payload,
+          due_date: dueDate === editBill.due_date ? undefined : dueDate,
+          recurrence_interval:
+            recurrenceInterval === editBill.recurrence_interval
+              ? undefined
+              : recurrenceInterval,
+        };
+        if (currentMode === "family" && familyId) {
+          await api.families.updateBill(familyId, editBill.id, changes);
+        } else {
+          await api.bills.updatePersonal(editBill.id, changes);
+        }
+      } else if (currentMode === "family" && familyId) {
         await api.families.createBill(familyId, payload);
       } else {
         await api.bills.createPersonal(payload);
@@ -138,7 +164,13 @@ export default function AddRadarModal({
 
   return (
     <Sheet
-      title={currentMode === "family" ? "Add family bill" : "Add bill"}
+      title={
+        editBill
+          ? "Edit bill"
+          : currentMode === "family"
+            ? "Add family bill"
+            : "Add bill"
+      }
       onClose={() => {
         resetForm();
         onClose();
@@ -146,7 +178,7 @@ export default function AddRadarModal({
     >
       {error && <div className={errorBox}>{error}</div>}
 
-      <div className="space-y-2">
+      <div className={editBill ? "hidden" : "space-y-2"}>
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs font-medium text-gray-600">
             Pick a service or add your own
@@ -284,7 +316,7 @@ export default function AddRadarModal({
 
         <button type="submit" disabled={isSubmitting} className={primaryButton}>
           {isSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
-          Add bill
+          {editBill ? "Save changes" : "Add bill"}
         </button>
       </form>
     </Sheet>

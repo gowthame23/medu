@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime, timedelta, timezone, date
+from datetime import datetime, time, timedelta, timezone, date
 from decimal import Decimal
 from typing import Optional
 from sqlalchemy import select
@@ -13,6 +13,7 @@ from app.core.errors import (
     EmailNotVerifiedException,
     ValidationException,
 )
+from app.core.dates import local_today, resolve_user_timezone
 from app.models.bill import UpcomingRadar
 from app.models.payment import PaymentTransaction
 from app.models.outbox import OutboxEvent
@@ -288,6 +289,8 @@ class PaymentService:
         covers: Optional[str] = None,
         next_due_date: Optional[date] = None,
         proof_reference: Optional[str] = None,
+        paid_on: Optional[date] = None,
+        paid_time: Optional[str] = None,
         ip_address: Optional[str] = None,
         paid_by: Optional[User] = None,
     ) -> UpcomingRadar:
@@ -353,11 +356,25 @@ class PaymentService:
                 code="INVALID_NEXT_DUE_DATE",
             )
 
+        paid_at = now
+        if paid_on is not None or paid_time is not None:
+            zone = resolve_user_timezone(payer.timezone)
+            today = local_today(payer.timezone)
+            day = paid_on or today
+            if day > today:
+                raise ValidationException(
+                    "The payment date cannot be in the future.",
+                    code="INVALID_PAID_DATE",
+                )
+            clock = time.fromisoformat(paid_time) if paid_time else time(12, 0)
+            paid_at = datetime.combine(day, clock, tzinfo=zone).astimezone(timezone.utc)
+
         # 4. Save updated amount and mark status as PAID_UNVERIFIED
         settled_amount = amount if amount is not None else bill.amount
         bill.amount = settled_amount
         bill.bill_status = "PAID_UNVERIFIED"
-        bill.paid_at = now
+        bill.paid_at = paid_at
+        bill.paid_time = paid_time
         self.db.add(bill)
 
         # 5. Insert PaymentTransaction (verified_timestamp is None!)

@@ -66,6 +66,8 @@ class UpcomingRadar(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     paid_at: Mapped[Optional[datetime]] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    # "HH:MM", only when the person gave the time of payment.
+    paid_time: Mapped[Optional[str]] = mapped_column(String(5), nullable=True)
     last_reconciled_at: Mapped[Optional[datetime]] = mapped_column(
         DateTime(timezone=True), nullable=True
     )

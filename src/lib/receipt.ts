@@ -2,6 +2,8 @@ export interface ParsedReceipt {
   amount: string | null;
   date: string | null;
   reference: string | null;
+  /** "HH:MM" (24-hour), when the text shows a time. */
+  time: string | null;
 }
 
 const MONTHS: Record<string, number> = {
@@ -76,6 +78,18 @@ function extractAmount(text: string): string | null {
     }
   }
   return null;
+}
+
+function extractTime(text: string): string | null {
+  const m = text.match(/\b([01]?\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?\s*([ap]\.?m\.?)?(?![\d:])/i);
+  if (!m) return null;
+  let hour = parseInt(m[1], 10);
+  const half = m[3]?.[0].toLowerCase();
+  if (half) {
+    if (hour < 1 || hour > 12) return null;
+    hour = (hour % 12) + (half === "p" ? 12 : 0);
+  }
+  return `${String(hour).padStart(2, "0")}:${m[2]}`;
 }
 
 function extractDate(text: string): string | null {
@@ -153,11 +167,12 @@ function extractReference(text: string): string | null {
 export function parseReceiptText(raw: string): ParsedReceipt {
   const trimmed = raw.trim();
   if (!trimmed) {
-    return { amount: null, date: null, reference: null };
+    return { amount: null, date: null, reference: null, time: null };
   }
   return {
     amount: extractAmount(trimmed),
     date: extractDate(trimmed),
     reference: extractReference(trimmed),
+    time: extractTime(trimmed),
   };
 }

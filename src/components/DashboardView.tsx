@@ -1,9 +1,10 @@
 "use client";
 
 import React, { useState } from "react";
-import { ExternalLink, FileImage, Plus, Trash2 } from "lucide-react";
+import { ExternalLink, FileImage, Pencil, Plus, Trash2 } from "lucide-react";
 import { api, BillRadarItem, FamilyMember } from "@/lib/api";
 import { toPaise, formatPaise, rupees } from "@/lib/money";
+import AddRadarModal from "@/components/AddRadarModal";
 import { normalizeHttpsUrl } from "@/lib/services";
 import SafeVerifyPaymentModal from "@/components/SafeVerifyPaymentModal";
 import ReceiptProofSheet from "@/components/ReceiptProofSheet";
@@ -104,6 +105,8 @@ export default function DashboardView({
   );
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  const [editingBill, setEditingBill] = useState<BillRadarItem | null>(null);
 
   const handleDeleteBill = async (bill: BillRadarItem) => {
     if (bill.is_paid || !canDelete) return;
@@ -224,6 +227,17 @@ export default function DashboardView({
                   {!bill.is_paid && canDelete && (
                     <button
                       type="button"
+                      onClick={() => setEditingBill(bill)}
+                      title="Edit bill"
+                      aria-label={`Edit ${bill.title}`}
+                      className="p-1 text-gray-300 hover:text-emerald-600 transition"
+                    >
+                      <Pencil className="w-4 h-4" />
+                    </button>
+                  )}
+                  {!bill.is_paid && canDelete && (
+                    <button
+                      type="button"
                       onClick={() => handleDeleteBill(bill)}
                       disabled={deletingId === bill.id}
                       title="Delete bill"
@@ -278,6 +292,18 @@ export default function DashboardView({
             </li>
           ))}
         </ul>
+      )}
+
+      {editingBill && (
+        <AddRadarModal
+          key={editingBill.id}
+          isOpen
+          editBill={editingBill}
+          onClose={() => setEditingBill(null)}
+          onSuccess={onRefreshDashboard}
+          currentMode={currentMode}
+          familyId={familyId}
+        />
       )}
 
       <SafeVerifyPaymentModal

@@ -219,6 +219,7 @@ class BillRepository:
             values["amount"] = amount
         if due_date is not None:
             values["due_date"] = due_date
+            values["anchor_day"] = due_date.day
         if consumer_number is not None:
             values["consumer_number"] = consumer_number
         if clear_website_url:

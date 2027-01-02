@@ -8,6 +8,7 @@ import {
   FamilyMember,
   MarkPaidCovers,
 } from "@/lib/api";
+import { localToday } from "@/lib/dates";
 import { parsePositiveRupees, rupees } from "@/lib/money";
 import { parseReceiptText } from "@/lib/receipt";
 import { inputClass, labelClass, errorBox } from "@/components/formStyles";
@@ -59,6 +60,8 @@ export default function SafeVerifyPaymentModal({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const [paidOn, setPaidOn] = useState("");
+  const [paidTime, setPaidTime] = useState("");
   const [isReading, setIsReading] = useState(false);
   const [uploadFailed, setUploadFailed] = useState<string | null>(null);
 
@@ -75,8 +78,13 @@ export default function SafeVerifyPaymentModal({
       setProofReference(parsed.reference);
       found.push(`reference ${parsed.reference}`);
     }
-    if (parsed.date) {
+    if (parsed.date && parsed.date <= localToday()) {
+      setPaidOn(parsed.date);
       found.push(`date ${parsed.date}`);
+    }
+    if (parsed.time) {
+      setPaidTime(parsed.time);
+      found.push(`time ${parsed.time}`);
     }
     setReceiptNote(
       found.length > 0
@@ -138,6 +146,8 @@ export default function SafeVerifyPaymentModal({
         covers,
         ...(nextDueDate ? { next_due_date: nextDueDate } : {}),
         ...(trimmedRef ? { proof_reference: trimmedRef } : {}),
+        ...(paidOn ? { paid_on: paidOn } : {}),
+        ...(paidTime ? { paid_time: paidTime } : {}),
       };
 
       const familyBill = currentMode === "family" && familyId;
@@ -266,6 +276,28 @@ export default function SafeVerifyPaymentModal({
             className={inputClass}
           />
         </label>
+
+        <div className="grid grid-cols-2 gap-3">
+          <label className={labelClass}>
+            Paid on (optional)
+            <input
+              type="date"
+              max={localToday()}
+              value={paidOn}
+              onChange={(e) => setPaidOn(e.target.value)}
+              className={inputClass}
+            />
+          </label>
+          <label className={labelClass}>
+            Time (optional)
+            <input
+              type="time"
+              value={paidTime}
+              onChange={(e) => setPaidTime(e.target.value)}
+              className={inputClass}
+            />
+          </label>
+        </div>
 
         <label className={labelClass}>
           Covers

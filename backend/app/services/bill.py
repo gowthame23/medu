@@ -47,6 +47,7 @@ class BillService:
             "recurrence_interval": bill.recurrence_interval,
             "is_paid": is_paid,
             "paid_at": bill.paid_at,
+            "paid_time": bill.paid_time,
             "created_at": bill.created_at,
             "paid_by_user_id": payment.paid_by_user_id if payment else None,
             "paid_by_display_name": payment.paid_by_display_name_snapshot
@@ -118,6 +119,8 @@ class BillService:
         covers: Optional[str] = None,
         next_due_date: Optional[date] = None,
         proof_reference: Optional[str] = None,
+        paid_on: Optional[date] = None,
+        paid_time: Optional[str] = None,
         ip_address: Optional[str] = None,
     ) -> UpcomingRadarResponse:
         from app.services.payment import PaymentService
@@ -131,6 +134,8 @@ class BillService:
             covers=covers,
             next_due_date=next_due_date,
             proof_reference=proof_reference,
+            paid_on=paid_on,
+            paid_time=paid_time,
             ip_address=ip_address,
         )
         return await self._enrich_bill_response(updated)
@@ -194,6 +199,8 @@ class BillService:
         covers: Optional[str] = None,
         next_due_date: Optional[date] = None,
         proof_reference: Optional[str] = None,
+        paid_on: Optional[date] = None,
+        paid_time: Optional[str] = None,
         ip_address: Optional[str] = None,
     ) -> UpcomingRadarResponse:
         from app.services.payment import PaymentService
@@ -208,6 +215,8 @@ class BillService:
             covers=covers,
             next_due_date=next_due_date,
             proof_reference=proof_reference,
+            paid_on=paid_on,
+            paid_time=paid_time,
             ip_address=ip_address,
         )
         return await self._enrich_bill_response(updated)
