@@ -13,6 +13,9 @@
 # testing
 /coverage
 
+# receipt reader files, copied from node_modules before each build
+/public/ocr/
+
 # next.js
 /.next/
 /out/

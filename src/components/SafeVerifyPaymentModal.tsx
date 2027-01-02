@@ -59,12 +59,13 @@ export default function SafeVerifyPaymentModal({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const [isReading, setIsReading] = useState(false);
   const [uploadFailed, setUploadFailed] = useState<string | null>(null);
 
   if (!isOpen || !bill) return null;
 
-  const handleParseReceipt = () => {
-    const parsed = parseReceiptText(receiptText);
+  const fillFromReceipt = (text: string) => {
+    const parsed = parseReceiptText(text);
     const found: string[] = [];
     if (parsed.amount) {
       setAmountInput(parsed.amount);
@@ -80,11 +81,11 @@ export default function SafeVerifyPaymentModal({
     setReceiptNote(
       found.length > 0
         ? `Filled from receipt: ${found.join(" · ")}.`
-        : "Could not read amount, date or reference from that text. Enter them below.",
+        : "Could not read amount, date or reference. Enter them below.",
     );
   };
 
-  const handleImagePick = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImagePick = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0] ?? null;
     if (!file) {
       setProofFile(null);
@@ -99,6 +100,17 @@ export default function SafeVerifyPaymentModal({
     }
     setError(null);
     setProofFile(file);
+
+    setIsReading(true);
+    setReceiptNote("Reading the image...");
+    try {
+      const { readReceiptImage } = await import("@/lib/ocr");
+      fillFromReceipt(await readReceiptImage(file));
+    } catch {
+      setReceiptNote("Could not read the image. Enter the details below.");
+    } finally {
+      setIsReading(false);
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -217,7 +229,7 @@ export default function SafeVerifyPaymentModal({
           <div className="flex items-center justify-between gap-2">
             <button
               type="button"
-              onClick={handleParseReceipt}
+              onClick={() => fillFromReceipt(receiptText)}
               className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium transition"
             >
               Read receipt
@@ -310,18 +322,23 @@ export default function SafeVerifyPaymentModal({
           <div className="text-sm text-gray-700">
             Receipt image (JPG/PNG, max 1 MB, optional)
           </div>
-          {isDemoAccount ? (
-            <div className="text-xs text-gray-500">
-              Receipt image upload is disabled on demo logins.
+          <input
+            type="file"
+            accept="image/png,image/jpeg,.png,.jpg,.jpeg"
+            onChange={handleImagePick}
+            disabled={isReading}
+            aria-label="Receipt image"
+            className="block w-full text-xs text-gray-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border file:border-gray-200 file:bg-white file:text-xs file:font-medium file:text-gray-700 hover:file:bg-gray-50"
+          />
+          <div className="text-xs text-gray-500">
+            {isDemoAccount
+              ? "Read on your device. Demo logins do not save the image."
+              : "Read on your device, and saved with this bill."}
+          </div>
+          {receiptNote && !showPasteBox && (
+            <div className="text-xs text-gray-700" role="status">
+              {receiptNote}
             </div>
-          ) : (
-            <input
-              type="file"
-              accept="image/png,image/jpeg,.png,.jpg,.jpeg"
-              onChange={handleImagePick}
-              aria-label="Receipt image"
-              className="block w-full text-xs text-gray-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border file:border-gray-200 file:bg-white file:text-xs file:font-medium file:text-gray-700 hover:file:bg-gray-50"
-            />
           )}
         </div>
 
@@ -347,7 +364,7 @@ export default function SafeVerifyPaymentModal({
           </button>
           <button
             type="submit"
-            disabled={isSubmitting || (Boolean(payers) && !paidBy)}
+            disabled={isSubmitting || isReading || (Boolean(payers) && !paidBy)}
             className="flex-1 py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-sm font-medium transition flex items-center justify-center gap-2 disabled:opacity-50"
           >
             {isSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}

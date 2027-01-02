@@ -3,7 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "predev": "node scripts/copy_ocr.mjs",
     "dev": "next dev",
+    "prebuild": "node scripts/copy_ocr.mjs",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
@@ -14,10 +16,12 @@
     "test": "tsc --noEmit && eslint && node scripts/static_checks.mjs && node scripts/test_receipt_parser.mjs"
   },
   "dependencies": {
+    "@tesseract.js-data/eng": "^1.0.0",
     "lucide-react": "^1.73.0",
     "next": "16.4.6",
     "react": "19.3.0",
-    "react-dom": "19.3.0"
+    "react-dom": "19.3.0",
+    "tesseract.js": "^7.0.0"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.1",
