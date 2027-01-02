@@ -1,8 +1,10 @@
 import abc
 import asyncio
+import json
 import logging
 import ssl
 import smtplib
+import urllib.request
 from email.message import EmailMessage
 from typing import Optional
 
@@ -71,9 +73,37 @@ class SmtpEmailSender(EmailSender):
         await asyncio.to_thread(self._send_sync, to_email, subject, body)
 
 
+class BrevoEmailSender(EmailSender):
+    """Sends email through Brevo's HTTPS API (Render's free plan blocks SMTP)."""
+
+    URL = "https://api.brevo.com/v3/smtp/email"
+
+    def _send_sync(self, to_email: str, subject: str, body: str) -> None:
+        payload = {
+            "sender": {"name": "Mend", "email": settings.EMAIL_FROM},
+            "to": [{"email": to_email}],
+            "subject": subject,
+            "textContent": body,
+        }
+        request = urllib.request.Request(
+            self.URL,
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"api-key": settings.EMAIL_API_KEY, "content-type": "application/json"},
+            method="POST",
+        )
+        # A non-2xx answer raises, so the outbox retries it.
+        with urllib.request.urlopen(request, timeout=10):
+            pass
+
+    async def send_email(self, to_email: str, subject: str, body: str) -> None:
+        await asyncio.to_thread(self._send_sync, to_email, subject, body)
+
+
 def get_email_sender() -> EmailSender:
     """Factory returning configured email sender."""
     if settings.EMAIL_PROVIDER == "smtp":
         return SmtpEmailSender()
+    if settings.EMAIL_PROVIDER == "brevo":
+        return BrevoEmailSender()
     return ConsoleEmailSender()
 

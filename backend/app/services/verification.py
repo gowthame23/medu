@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.exc import OperationalError
 
 from app.core.config import settings
+from app.core.deps import is_locked_demo_account
 from app.core.errors import (
     InvalidOrExpiredCodeException,
 )
@@ -49,7 +50,7 @@ class VerificationService:
         self, user: User, ip_address: Optional[str] = None
     ) -> VerificationSendResponse:
         # Enumeration & idempotent safety: always return 202
-        if user.email_verified_at is not None:
+        if user.email_verified_at is not None or is_locked_demo_account(user):
             return VerificationSendResponse()
 
         # Cooldown check (60s)

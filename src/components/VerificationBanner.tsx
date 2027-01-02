@@ -15,8 +15,8 @@ export default function VerificationBanner({
 }: VerificationBannerProps) {
   const [isOpen, setIsOpen] = useState(false);
 
-  // The public demo cannot send emails, so the banner is hidden there.
-  if (user.email_verified || process.env.NEXT_PUBLIC_DEMO_EMAIL) return null;
+  // Demo logins use made-up addresses, so there is nothing to verify.
+  if (user.email_verified || user.is_demo_account) return null;
 
   return (
     <>
@@ -24,7 +24,7 @@ export default function VerificationBanner({
         data-testid="verification-banner"
         className="mx-4 mt-3 px-3 py-2 rounded-xl bg-amber-50 border border-amber-100 flex items-center justify-between gap-2 text-sm text-amber-900"
       >
-        <span>Verify your email to pay bills</span>
+        <span>Verify your email</span>
         <button
           type="button"
           data-testid="verify-email-banner-btn"

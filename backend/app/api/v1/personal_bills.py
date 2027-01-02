@@ -208,3 +208,16 @@ async def get_personal_bill_proof(
             "Content-Disposition": "inline",
         },
     )
+
+
+@router.delete("/{id}/proof", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_personal_bill_proof(
+    id: uuid.UUID,
+    request: Request,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    await BillService(db).get_personal_bill(current_user.id, id)
+    await ProofService(db).delete_proof(
+        id, current_user, ip_address=get_client_ip(request)
+    )

@@ -28,6 +28,19 @@ class BillService:
     ) -> UpcomingRadarResponse:
         payment = await self.bill_repo.get_latest_successful_payment(bill.id)
         has_proof = await ProofService(self.db).has_proof(bill.id)
+        return self._build_response(bill, payment, has_proof, include_full_consumer)
+
+    async def _enrich_many(self, bills) -> List[UpcomingRadarResponse]:
+        ids = [b.id for b in bills]
+        payments = await self.bill_repo.get_latest_successful_payments(ids)
+        proofs = await ProofService(self.db).bills_with_proof(ids)
+        return [
+            self._build_response(b, payments.get(b.id), b.id in proofs) for b in bills
+        ]
+
+    def _build_response(
+        self, bill, payment, has_proof: bool, include_full_consumer: bool = False
+    ) -> UpcomingRadarResponse:
         is_paid = bill.bill_status in ("PAID", "PAID_UNVERIFIED")
         masked = mask_consumer_number(bill.consumer_number)
 
@@ -95,7 +108,7 @@ class BillService:
         bills = await self.bill_repo.get_personal_bills(
             user_id, limit=limit, offset=offset
         )
-        return [await self._enrich_bill_response(b) for b in bills]
+        return await self._enrich_many(bills)
 
     async def get_personal_bill(
         self, user_id: uuid.UUID, bill_id: uuid.UUID
@@ -109,7 +122,7 @@ class BillService:
         self, user_id: uuid.UUID, horizon_days: int = 7
     ) -> List[UpcomingRadarResponse]:
         bills = await self.bill_repo.get_personal_radar(user_id, horizon_days)
-        return [await self._enrich_bill_response(b) for b in bills]
+        return await self._enrich_many(bills)
 
     async def mark_personal_bill_paid(
         self,
@@ -173,7 +186,7 @@ class BillService:
         bills = await self.bill_repo.get_family_bills(
             family_group_id, limit=limit, offset=offset
         )
-        return [await self._enrich_bill_response(b) for b in bills]
+        return await self._enrich_many(bills)
 
     async def get_family_bill(
         self, family_group_id: uuid.UUID, bill_id: uuid.UUID
@@ -187,7 +200,7 @@ class BillService:
         self, family_group_id: uuid.UUID, horizon_days: int = 7
     ) -> List[UpcomingRadarResponse]:
         bills = await self.bill_repo.get_family_radar(family_group_id, horizon_days)
-        return [await self._enrich_bill_response(b) for b in bills]
+        return await self._enrich_many(bills)
 
     async def mark_family_bill_paid(
         self,

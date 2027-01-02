@@ -1,6 +1,6 @@
 from typing import List
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
-from pydantic import field_validator
+from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -52,7 +52,9 @@ class Settings(BaseSettings):
     WEBHOOK_SECRET: str = "dev-insecure-webhook-secret-2026"
 
     # Verification & Notification Providers
-    EMAIL_PROVIDER: str = "console"  # console, smtp
+    EMAIL_PROVIDER: str = "console"  # console, smtp, brevo
+    EMAIL_API_KEY: str = ""
+    EMAIL_FROM: str = ""
 
     # SMTP Configuration
     SMTP_HOST: str = "localhost"
@@ -160,6 +162,12 @@ class Settings(BaseSettings):
                 "EMAIL_PROVIDER cannot be 'console' when APP_ENV is production."
             )
         return v
+
+    @model_validator(mode="after")
+    def require_brevo_settings(self):
+        if self.EMAIL_PROVIDER == "brevo" and not (self.EMAIL_API_KEY and self.EMAIL_FROM):
+            raise ValueError("EMAIL_PROVIDER=brevo needs EMAIL_API_KEY and EMAIL_FROM.")
+        return self
 
 
 settings = Settings()

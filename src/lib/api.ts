@@ -416,6 +416,8 @@ export const api = {
       });
     },
     fetchProofUrl: (id: string) => fetchBlobUrl(`/bills/${id}/proof`),
+    deleteProof: (id: string) =>
+      apiClient<void>(`/bills/${id}/proof`, { method: "DELETE" }),
   },
 
   families: {
@@ -538,6 +540,10 @@ export const api = {
     },
     fetchBillProofUrl: (familyId: string, billId: string) =>
       fetchBlobUrl(`/families/${familyId}/bills/${billId}/proof`),
+    deleteBillProof: (familyId: string, billId: string) =>
+      apiClient<void>(`/families/${familyId}/bills/${billId}/proof`, {
+        method: "DELETE",
+      }),
     getPaymentHistory: (familyId: string, limit = 50, offset = 0) =>
       apiClient<
         Array<{

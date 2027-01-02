@@ -270,3 +270,18 @@ class BillRepository:
         )
         result = await self.db.execute(query)
         return result.scalars().first()
+
+    async def get_latest_successful_payments(self, bill_ids: list) -> dict:
+        if not bill_ids:
+            return {}
+        query = (
+            select(PaymentTransaction)
+            .where(
+                PaymentTransaction.bill_id.in_(bill_ids),
+                PaymentTransaction.status == "SUCCESS",
+            )
+            .order_by(PaymentTransaction.created_at.asc())
+        )
+        rows = (await self.db.execute(query)).scalars().all()
+        # Oldest first, so the newest payment of each bill wins.
+        return {t.bill_id: t for t in rows}

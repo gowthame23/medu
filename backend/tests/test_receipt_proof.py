@@ -200,3 +200,104 @@ async def test_bill_proof_image_upload_magic_bytes_size_privacy_and_demo_block(
         )
     ).status_code == 404
 
+
+@pytest.mark.asyncio
+async def test_delete_bill_proof_permissions_and_demo_block(
+    client: AsyncClient, create_user_fixture, monkeypatch
+):
+    _, owner_token = await create_user_fixture("del_owner@example.com", "Del Owner")
+    _, member_token = await create_user_fixture("del_member@example.com", "Del Member")
+    _, outsider_token = await create_user_fixture("del_outsider@example.com", "Del Outsider")
+    _, demo_token = await create_user_fixture("demo.parent@example.com", "Demo Parent")
+
+    as_owner = {"Authorization": f"Bearer {owner_token}"}
+    as_member = {"Authorization": f"Bearer {member_token}"}
+    as_outsider = {"Authorization": f"Bearer {outsider_token}"}
+
+    # Personal proof delete resets has_proof and blocks outsiders (404).
+    bill = (
+        await client.post(
+            "/api/v1/bills",
+            json={"title": "Mobile", "amount": "399.00", "due_date": "2027-01-10"},
+            headers=as_owner,
+        )
+    ).json()
+    assert (
+        await client.post(
+            f"/api/v1/bills/{bill['id']}/proof",
+            files={"file": ("receipt.png", TINY_PNG, "image/png")},
+            headers=as_owner,
+        )
+    ).status_code == 200
+    assert (
+        await client.delete(f"/api/v1/bills/{bill['id']}/proof", headers=as_outsider)
+    ).status_code == 404
+    assert (
+        await client.delete(f"/api/v1/bills/{bill['id']}/proof", headers=as_owner)
+    ).status_code == 204
+    assert (
+        await client.get(f"/api/v1/bills/{bill['id']}/proof", headers=as_owner)
+    ).status_code == 404
+    assert (await client.get("/api/v1/bills", headers=as_owner)).json()[0]["has_proof"] is False
+
+    # Family proof delete works for members and is blocked for demo logins in demo mode.
+    group = (
+        await client.post(
+            "/api/v1/families", json={"group_name": "Del Home"}, headers=as_owner
+        )
+    ).json()
+    gid = group["id"]
+    inv = (
+        await client.post(
+            f"/api/v1/families/{gid}/invitations",
+            json={"email": "del_member@example.com"},
+            headers=as_owner,
+        )
+    ).json()
+    await client.post(
+        "/api/v1/invitations/accept", json={"token": inv["invite_token"]}, headers=as_member
+    )
+    fbill = (
+        await client.post(
+            f"/api/v1/families/{gid}/bills",
+            json={"title": "Water", "amount": "500.00", "due_date": "2027-01-11"},
+            headers=as_owner,
+        )
+    ).json()
+    assert (
+        await client.post(
+            f"/api/v1/families/{gid}/bills/{fbill['id']}/proof",
+            files={"file": ("receipt.jpg", TINY_JPEG, "image/jpeg")},
+            headers=as_member,
+        )
+    ).status_code == 200
+    assert (
+        await client.delete(
+            f"/api/v1/families/{gid}/bills/{fbill['id']}/proof", headers=as_outsider
+        )
+    ).status_code == 404
+    assert (
+        await client.delete(
+            f"/api/v1/families/{gid}/bills/{fbill['id']}/proof", headers=as_member
+        )
+    ).status_code == 204
+
+    monkeypatch.setattr(settings, "APP_ENV", "demo")
+    monkeypatch.setattr(settings, "DEMO_LOCKED_EMAILS", ["demo.parent@example.com"])
+    demo_headers = {
+        "Origin": settings.CORS_ORIGINS[0],
+        "Authorization": f"Bearer {demo_token}",
+    }
+    demo_bill = (
+        await client.post(
+            "/api/v1/bills",
+            json={"title": "Demo Rent", "amount": "12000.00", "due_date": "2027-01-12"},
+            headers=demo_headers,
+        )
+    ).json()
+    assert (
+        await client.delete(
+            f"/api/v1/bills/{demo_bill['id']}/proof", headers=demo_headers
+        )
+    ).status_code == 403
+

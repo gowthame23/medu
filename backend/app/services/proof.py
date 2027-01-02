@@ -40,6 +40,12 @@ class ProofService:
         ).scalar_one_or_none()
         return row is not None
 
+    async def bills_with_proof(self, bill_ids: list) -> set:
+        if not bill_ids:
+            return set()
+        query = select(BillProof.bill_id).where(BillProof.bill_id.in_(bill_ids))
+        return set((await self.db.execute(query)).scalars().all())
+
     async def get_proof(self, bill_id: uuid.UUID) -> BillProof:
         proof = (
             await self.db.execute(
@@ -118,3 +124,21 @@ class ProofService:
             file_size=proof.file_size,
             created_at=proof.created_at,
         )
+
+    async def delete_proof(
+        self, bill_id: uuid.UUID, user: User, ip_address: Optional[str] = None
+    ) -> None:
+        if is_locked_demo_account(user):
+            raise ForbiddenException("Demo logins cannot remove receipt images.")
+        proof = await self.get_proof(bill_id)
+        await self.db.delete(proof)
+        await self.audit_repo.log_action(
+            action="BILL_PROOF_DELETED",
+            entity_type="bill_proof",
+            entity_id=str(proof.id),
+            user_id=user.id,
+            metadata_json={"bill_id": str(bill_id)},
+            ip_address=ip_address,
+            commit=False,
+        )
+        await self.db.commit()

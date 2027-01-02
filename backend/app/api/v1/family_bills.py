@@ -287,6 +287,21 @@ async def get_family_bill_proof(
     )
 
 
+@router.delete("/bills/{bid}/proof", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_family_bill_proof(
+    id: uuid.UUID,
+    bid: uuid.UUID,
+    request: Request,
+    auth_data: Tuple[User, FamilyMember] = Depends(require_family_member),
+    db: AsyncSession = Depends(get_db),
+):
+    user, _ = auth_data
+    await BillService(db).get_family_bill(id, bid)
+    await ProofService(db).delete_proof(
+        bid, user, ip_address=get_client_ip(request)
+    )
+
+
 @router.post("/bills/fetch-bbps", response_model=FetchedBillResponse)
 async def fetch_bbps_bill(
     id: uuid.UUID,

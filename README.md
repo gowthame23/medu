@@ -103,7 +103,7 @@ Two extra checks you can run by hand:
 - `python scripts/verify_postgres.py` runs the migrations against a real PostgreSQL database (set `TEST_DATABASE_URL` first).
 - `node scripts/verify_csp_browser.mjs` opens the app at localhost:3000 (start it first) in a browser and checks the security headers.
 
-Last run: 157 backend tests passed on SQLite (1 PostgreSQL-only concurrency test skipped), frontend typecheck + ESLint + 18 static checks + anonymized receipt parser tests passed, and the Playwright end-to-end journey passed with zero unexpected errors and zero CSP violations.
+Last run: 162 backend tests passed on SQLite (1 PostgreSQL-only concurrency test skipped), frontend typecheck + ESLint + 18 static checks + anonymized receipt parser tests passed, and the Playwright end-to-end journey passed with zero CSP violations.
 
 ## Good to know
 

@@ -249,11 +249,10 @@ async function runE2E() {
     );
     await page.click('div[role="dialog"] button:has-text("Read receipt")');
     await page.waitForSelector("text=E2ETXN99887766", { timeout: 4000 });
-    const tinyPng = Buffer.from([
-      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d,
-      0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
-      0x08, 0x02, 0x00, 0x00, 0x00, 0x90, 0x77, 0x53, 0xde,
-    ]);
+    const tinyPng = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+      "base64",
+    );
     await page.setInputFiles('div[role="dialog"] input[type="file"]', {
       name: "receipt.png",
       mimeType: "image/png",

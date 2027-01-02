@@ -129,6 +129,23 @@ export default function ReceiptProofSheet({
     }
   };
 
+  const handleRemove = async () => {
+    if (!confirm("Remove this receipt image?")) return;
+    try {
+      if (bill.family_group_id) {
+        await api.families.deleteBillProof(bill.family_group_id, bill.id);
+      } else {
+        await api.bills.deleteProof(bill.id);
+      }
+      onUploaded();
+      onClose();
+    } catch (err) {
+      setUploadError(
+        err instanceof Error ? err.message : "Could not remove the image.",
+      );
+    }
+  };
+
   return (
     <Sheet title={`${bill.title} · Receipt`} onClose={onClose}>
       {bill.proof_reference && (
@@ -144,14 +161,25 @@ export default function ReceiptProofSheet({
           <Loader2 className="w-5 h-5 animate-spin text-emerald-600" />
         </div>
       ) : imageUrl ? (
-        <div className="rounded-xl overflow-hidden border border-gray-200 bg-gray-50">
-          {/* Authenticated blob URLs are fetched via Bearer auth; next/image does not apply here. */}
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={imageUrl}
-            alt={`${bill.title} receipt`}
-            className="w-full max-h-96 object-contain"
-          />
+        <div className="space-y-2">
+          <div className="rounded-xl overflow-hidden border border-gray-200 bg-gray-50">
+            {/* Authenticated blob URLs are fetched via Bearer auth; next/image does not apply here. */}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={imageUrl}
+              alt={`${bill.title} receipt`}
+              className="w-full max-h-96 object-contain"
+            />
+          </div>
+          {!isDemoAccount && (
+            <button
+              type="button"
+              onClick={handleRemove}
+              className="text-sm text-rose-600 hover:underline"
+            >
+              Remove image
+            </button>
+          )}
         </div>
       ) : (
         <div className="py-6 text-center text-sm text-gray-500 rounded-xl border border-dashed border-gray-200">
