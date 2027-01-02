@@ -62,6 +62,14 @@ def money(value: float) -> str:
     return f"{value:.2f}"
 
 
+# Payment pages for some sample bills, so the demo shows the Pay button.
+DEMO_LINKS = {
+    "Broadband": "https://www.airtel.in/broadband-bill-payment",
+    "Streaming plan": "https://www.netflix.com/youraccount",
+    "Phone recharge": "https://www.jio.com/selfcare/recharge/mobility/",
+}
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--base-url", required=True, help="Site URL that serves /api/v1 (the frontend or the API itself)")
@@ -102,6 +110,7 @@ def main() -> None:
             "/bills",
             {
                 "title": "Phone recharge",
+                "website_url": DEMO_LINKS["Phone recharge"],
                 "amount": money(299),
                 "due_date": (today + timedelta(days=1)).isoformat(),
                 "category": "telecom",
@@ -131,6 +140,7 @@ def main() -> None:
                 "due_date": (today + timedelta(days=due_in)).isoformat(),
                 "category": category,
                 "recurrence_interval": recurrence,
+                "website_url": DEMO_LINKS.get(title),
             },
             token=parent,
         )

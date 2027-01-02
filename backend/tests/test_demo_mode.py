@@ -125,13 +125,16 @@ async def test_family_login_records_who_paid_offline(client: AsyncClient, create
     invite = (await client.post(f"{base}/invitations", json={"email": "demo.family@example.com"}, headers=one)).json()
     await client.post("/api/v1/invitations/accept", json={"token": invite["invite_token"]}, headers=shared)
     body = {"title": "Water", "amount": "420.00", "due_date": "2027-01-15"}
-    bill = f"{base}/bills/{(await client.post(f'{base}/bills', json=body, headers=one)).json()['id']}"
+    bill_one_id = (await client.post(f"{base}/bills", json=body, headers=one)).json()["id"]
+    bill_one = f"{base}/bills/{bill_one_id}"
     members = (await client.get(f"{base}/members", headers=one)).json()
     person_id = next(m["user_id"] for m in members if not m["is_family_account"])
 
-    # A member cannot record offline payments.
-    assert (await client.post(f"{bill}/mark-paid", headers=one)).status_code == 403
-    # The family login must name a person, not itself.
+    # A member can mark their own payment, even when a shared family login exists.
+    assert (await client.post(f"{bill_one}/mark-paid", headers=one)).status_code == 200
+
+    # New bill for the family login test: the family login must name a person, not itself.
+    bill = f"{base}/bills/{(await client.post(f'{base}/bills', json=body, headers=one)).json()['id']}"
     assert (await client.post(f"{bill}/mark-paid", headers=shared)).status_code == 422
     own = {"paid_by_user_id": str(family_user.id)}
     assert (await client.post(f"{bill}/mark-paid", json=own, headers=shared)).status_code == 422

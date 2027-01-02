@@ -32,6 +32,8 @@ class BillRepository:
         amount: Decimal,
         due_date: date,
         consumer_number: Optional[str] = None,
+        website_url: Optional[str] = None,
+        amount_varies: bool = False,
         category: str = "utility",
         recurrence_interval: str = "NONE",
     ) -> UpcomingRadar:
@@ -43,9 +45,15 @@ class BillRepository:
             amount=amount,
             due_date=due_date,
             consumer_number=consumer_number,
+            website_url=website_url,
+            amount_varies=amount_varies,
             category=category,
             recurrence_interval=recurrence_interval,
-            anchor_day=due_date.day if recurrence_interval == "MONTHLY" else None,
+            anchor_day=(
+                due_date.day
+                if recurrence_interval in ("MONTHLY", "QUARTERLY", "YEARLY")
+                else None
+            ),
             bill_status="UNPAID",
         )
         self.db.add(bill)
@@ -61,6 +69,8 @@ class BillRepository:
         amount: Decimal,
         due_date: date,
         consumer_number: Optional[str] = None,
+        website_url: Optional[str] = None,
+        amount_varies: bool = False,
         category: str = "utility",
         recurrence_interval: str = "NONE",
     ) -> UpcomingRadar:
@@ -72,9 +82,15 @@ class BillRepository:
             amount=amount,
             due_date=due_date,
             consumer_number=consumer_number,
+            website_url=website_url,
+            amount_varies=amount_varies,
             category=category,
             recurrence_interval=recurrence_interval,
-            anchor_day=due_date.day if recurrence_interval == "MONTHLY" else None,
+            anchor_day=(
+                due_date.day
+                if recurrence_interval in ("MONTHLY", "QUARTERLY", "YEARLY")
+                else None
+            ),
             bill_status="UNPAID",
         )
         self.db.add(bill)
@@ -190,6 +206,9 @@ class BillRepository:
         amount: Optional[Decimal] = None,
         due_date: Optional[date] = None,
         consumer_number: Optional[str] = None,
+        website_url: Optional[str] = None,
+        clear_website_url: bool = False,
+        amount_varies: Optional[bool] = None,
         category: Optional[str] = None,
         recurrence_interval: Optional[str] = None,
     ) -> Optional[UpcomingRadar]:
@@ -202,6 +221,12 @@ class BillRepository:
             values["due_date"] = due_date
         if consumer_number is not None:
             values["consumer_number"] = consumer_number
+        if clear_website_url:
+            values["website_url"] = None
+        elif website_url is not None:
+            values["website_url"] = website_url
+        if amount_varies is not None:
+            values["amount_varies"] = amount_varies
         if category is not None:
             values["category"] = category
         if recurrence_interval is not None:

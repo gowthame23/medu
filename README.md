@@ -54,7 +54,7 @@ flowchart LR
 A few choices worth explaining:
 
 - **Money is never a float.** Amounts are stored as exact decimals and handled as whole paise in the browser, so ₹0.10 + ₹0.20 is always ₹0.30.
-- **Paying twice is blocked in three ways:** a one-time key per payment, a database row lock, and a database rule that allows only one active payment per bill.
+- **Never records a bill as paid twice:** blocked by a one-time key per payment, a database row lock, and a database rule that allows only one active payment per bill.
 - **Private means private.** A database rule makes each bill belong to either a person or a family, never both. Someone outside the family gets "not found", not "not allowed", so they can't even tell the bill exists.
 - **Safer logins.** The short-lived login token lives only in memory, never in browser storage. The longer refresh token is an httpOnly cookie, swapped for a new one on every use. If an old one is reused, every session for that user is ended.
 

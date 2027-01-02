@@ -72,10 +72,6 @@ export default function Home() {
     currentMode === "family"
       ? members.filter((m) => !m.is_family_account)
       : [];
-  // With a family login, it alone records offline payments. It names the payer
-  // for those and for its own online payments, so every payment has a name.
-  const hasFamilyLogin =
-    currentMode === "family" && members.some((m) => m.is_family_account);
   const selectedMember =
     shownMembers.find((m) => m.user_id === selectedMemberId) || null;
   const [inviteMessage, setInviteMessage] = useState<{
@@ -362,16 +358,9 @@ export default function Home() {
             upcomingBills={upcomingBills}
             allBills={allBills}
             onOpenAddRadar={() => setIsAddRadarOpen(true)}
-            onPay={(bill) =>
-              router.push(
-                currentMode === "family" && activeFamily
-                  ? `/pay?bill=${bill.id}&family=${activeFamily.id}`
-                  : `/pay?bill=${bill.id}`,
-              )
-            }
             onRefreshDashboard={refreshDashboard}
             familyId={activeFamily?.id}
-            canMarkPaid={!hasFamilyLogin || familyOnly}
+            canMarkPaid={true}
             canDelete={
               currentMode === "individual" || activeFamily?.my_role === "ADMIN"
             }

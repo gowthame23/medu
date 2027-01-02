@@ -12,6 +12,7 @@ from sqlalchemy import (
     CheckConstraint,
     UniqueConstraint,
     Index,
+    false,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -45,6 +46,10 @@ class UpcomingRadar(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
     due_date: Mapped[date] = mapped_column(Date, nullable=False, index=True)
     consumer_number: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    website_url: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    amount_varies: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=false(), nullable=False
+    )
     category: Mapped[str] = mapped_column(String(50), default="utility", nullable=False)
     bill_status: Mapped[str] = mapped_column(
         String(20), default="UNPAID", nullable=False, index=True

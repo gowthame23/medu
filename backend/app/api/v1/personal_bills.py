@@ -1,6 +1,6 @@
 import uuid
 from typing import List, Optional
-from fastapi import APIRouter, Depends, Header, Query, Request, status
+from fastapi import APIRouter, Body, Depends, Header, Query, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
@@ -14,6 +14,7 @@ from app.schemas.bill import (
     UpcomingRadarUpdateRequest,
     UpcomingRadarResponse,
     UpcomingRadarDetailResponse,
+    MarkPaidRequest,
 )
 from app.schemas.payment import PaymentResponse
 
@@ -59,6 +60,8 @@ async def create_personal_bill(
         amount=data.amount,
         due_date=data.due_date,
         consumer_number=data.consumer_number,
+        website_url=data.website_url,
+        amount_varies=data.amount_varies,
         category=data.category or "utility",
         recurrence_interval=data.recurrence_interval or "NONE",
     )
@@ -90,6 +93,11 @@ async def update_personal_bill(
         amount=data.amount,
         due_date=data.due_date,
         consumer_number=data.consumer_number,
+        website_url=data.website_url,
+        clear_website_url=(
+            "website_url" in data.model_fields_set and data.website_url is None
+        ),
+        amount_varies=data.amount_varies,
         category=data.category,
         recurrence_interval=data.recurrence_interval,
     )
@@ -133,13 +141,19 @@ async def pay_personal_bill(
 async def mark_personal_bill_paid(
     id: uuid.UUID,
     request: Request,
+    data: Optional[MarkPaidRequest] = Body(default=None),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     service = BillService(db)
     ip_addr = get_client_ip(request)
     return await service.mark_personal_bill_paid(
-        user=current_user, bill_id=id, ip_address=ip_addr
+        user=current_user,
+        bill_id=id,
+        amount=data.amount if data else None,
+        covers=data.covers.value if data and data.covers else None,
+        next_due_date=data.next_due_date if data else None,
+        ip_address=ip_addr,
     )
 
 

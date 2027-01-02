@@ -1,6 +1,6 @@
 import uuid
 from typing import List, Tuple, Optional
-from fastapi import APIRouter, Depends, Header, Query, Request, status
+from fastapi import APIRouter, Body, Depends, Header, Query, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
@@ -70,6 +70,8 @@ async def create_family_bill(
         amount=data.amount,
         due_date=data.due_date,
         consumer_number=data.consumer_number,
+        website_url=data.website_url,
+        amount_varies=data.amount_varies,
         category=data.category or "utility",
         recurrence_interval=data.recurrence_interval or "NONE",
     )
@@ -102,6 +104,11 @@ async def update_family_bill(
         amount=data.amount,
         due_date=data.due_date,
         consumer_number=data.consumer_number,
+        website_url=data.website_url,
+        clear_website_url=(
+            "website_url" in data.model_fields_set and data.website_url is None
+        ),
+        amount_varies=data.amount_varies,
         category=data.category,
         recurrence_interval=data.recurrence_interval,
     )
@@ -168,22 +175,16 @@ async def mark_family_bill_paid(
     id: uuid.UUID,
     bid: uuid.UUID,
     request: Request,
-    data: Optional[FamilyMarkPaidRequest] = None,
+    data: Optional[FamilyMarkPaidRequest] = Body(default=None),
     auth_data: Tuple[User, FamilyMember] = Depends(require_family_member),
     db: AsyncSession = Depends(get_db),
 ):
     """Records a payment made outside Mend.
 
-    In a family with a shared family login, only that login records these and it
-    names the member who paid. Other families: a member records their own.
+    Individual members record their own payments; the shared family login
+    names which member paid.
     """
     user, _ = auth_data
-    if not is_family_only(user):
-        members = await FamilyRepository(db).get_group_members(id)
-        if any(is_family_only(member) for _, member in members):
-            raise ForbiddenException(
-                "Tell the family login: it records payments made outside Mend."
-            )
     paid_by = await _resolve_payer(db, id, user, data and data.paid_by_user_id)
 
     service = BillService(db)
@@ -192,6 +193,9 @@ async def mark_family_bill_paid(
         bill_id=bid,
         user=user,
         paid_by=paid_by,
+        amount=data.amount if data else None,
+        covers=data.covers.value if data and data.covers else None,
+        next_due_date=data.next_due_date if data else None,
         ip_address=get_client_ip(request),
     )
 

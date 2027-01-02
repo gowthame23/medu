@@ -25,3 +25,17 @@ export function formatPaise(paise: number): string {
 export function rupees(amount: string): string {
   return `₹${formatPaise(toPaise(amount))}`;
 }
+
+/** Validate positive rupee input without using floats (for API Decimal serialization). */
+export function parsePositiveRupees(raw: string): string {
+  const clean = raw.trim();
+  if (!/^\d+(\.\d{1,2})?$/.test(clean)) {
+    throw new Error("Enter an amount like 499 or 499.50");
+  }
+  const [rupeePart, paisePart = ""] = clean.split(".");
+  const normalized = `${rupeePart}.${paisePart.padEnd(2, "0")}`;
+  if (toPaise(normalized) <= 0) {
+    throw new Error("Amount must be greater than zero");
+  }
+  return normalized;
+}

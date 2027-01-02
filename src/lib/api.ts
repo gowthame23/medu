@@ -162,6 +162,8 @@ export interface BillRadarItem {
   amount: string;
   due_date: string;
   consumer_number_masked?: string | null;
+  website_url?: string | null;
+  amount_varies: boolean;
   category: string;
   bill_status: "UNPAID" | "PAID" | "PAID_UNVERIFIED" | "OVERDUE";
   recurrence_interval: string;
@@ -171,6 +173,18 @@ export interface BillRadarItem {
   created_at: string;
   paid_by_display_name?: string | null;
   payment_reference?: string | null;
+}
+
+export type MarkPaidCovers = "ONCE" | "MONTHLY" | "QUARTERLY" | "YEARLY";
+
+export interface MarkPaidPayload {
+  amount?: string;
+  covers?: MarkPaidCovers;
+  next_due_date?: string;
+}
+
+export interface FamilyMarkPaidPayload extends MarkPaidPayload {
+  paid_by_user_id?: string | null;
 }
 
 export interface FamilyGroup {
@@ -319,6 +333,8 @@ export const api = {
       amount: string;
       due_date: string;
       consumer_number?: string;
+      website_url?: string | null;
+      amount_varies?: boolean;
       category?: string;
       recurrence_interval?: string;
     }) =>
@@ -335,9 +351,13 @@ export const api = {
         method: "POST",
         headers: { "Idempotency-Key": idempotencyKey },
       }),
-    markPersonalPaid: (id: string) =>
+    markPersonalPaid: (
+      id: string,
+      payload?: MarkPaidPayload,
+    ) =>
       apiClient<BillRadarItem>(`/bills/${id}/mark-paid`, {
         method: "POST",
+        body: payload ? JSON.stringify(payload) : undefined,
       }),
     deletePersonal: (id: string) =>
       apiClient<void>(`/bills/${id}`, {
@@ -383,6 +403,8 @@ export const api = {
         amount: string;
         due_date: string;
         consumer_number?: string;
+        website_url?: string | null;
+        amount_varies?: boolean;
         category?: string;
         recurrence_interval?: string;
       },
@@ -406,14 +428,16 @@ export const api = {
         headers: { "Idempotency-Key": idempotencyKey },
         body: JSON.stringify({ paid_by_user_id: paidByUserId ?? null }),
       }),
-    markBillPaid: (familyId: string, billId: string,
-      paidByUserId?: string,
+    markBillPaid: (
+      familyId: string,
+      billId: string,
+      payload?: FamilyMarkPaidPayload,
     ) =>
       apiClient<BillRadarItem>(
         `/families/${familyId}/bills/${billId}/mark-paid`,
         {
           method: "POST",
-          body: JSON.stringify({ paid_by_user_id: paidByUserId ?? null }),
+          body: payload ? JSON.stringify(payload) : undefined,
         },
       ),
     deleteBill: (familyId: string, billId: string) =>

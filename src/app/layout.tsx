@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Mend — bills and loans in one place",
   description:
-    "Track bills, pay with UPI (demo), share household bills with family and keep loans private.",
+    "Track bills, open official payment pages, share household bills with family and keep loans private.",
 };
 
 export const viewport: Viewport = {

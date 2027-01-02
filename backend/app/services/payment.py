@@ -1,5 +1,6 @@
 import uuid
 from datetime import datetime, timedelta, timezone, date
+from decimal import Decimal
 from typing import Optional
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError, OperationalError
@@ -10,6 +11,7 @@ from app.core.errors import (
     ConflictException,
     ResourceNotFoundException,
     EmailNotVerifiedException,
+    ValidationException,
 )
 from app.models.bill import UpcomingRadar
 from app.models.payment import PaymentTransaction
@@ -236,12 +238,26 @@ class PaymentService:
             )
 
     def _spawn_next_recurring_bill_if_needed(
-        self, bill: UpcomingRadar
+        self,
+        bill: UpcomingRadar,
+        next_due_override: Optional[date] = None,
+        effective_interval: Optional[str] = None,
+        anchor_day_override: Optional[int] = None,
     ) -> Optional[UpcomingRadar]:
-        if bill.recurrence_interval != "NONE" and not bill.next_bill_generated:
+        interval = effective_interval or bill.recurrence_interval
+        if (interval != "NONE" or next_due_override is not None) and not bill.next_bill_generated:
             bill.next_bill_generated = True
-            next_due = self._compute_next_due_date(
-                bill.due_date, bill.recurrence_interval, anchor_day=bill.anchor_day
+            next_anchor = (
+                anchor_day_override
+                if anchor_day_override is not None
+                else (
+                    next_due_override.day
+                    if next_due_override is not None
+                    else (bill.anchor_day or bill.due_date.day)
+                )
+            )
+            next_due = next_due_override or self._compute_next_due_date(
+                bill.due_date, interval, anchor_day=next_anchor
             )
             next_bill = UpcomingRadar(
                 user_id=bill.user_id,
@@ -251,10 +267,12 @@ class PaymentService:
                 amount=bill.amount,
                 due_date=next_due,
                 consumer_number=bill.consumer_number,
+                website_url=bill.website_url,
+                amount_varies=bool(bill.amount_varies),
                 category=bill.category,
                 bill_status="UNPAID",
-                recurrence_interval=bill.recurrence_interval,
-                anchor_day=bill.anchor_day,
+                recurrence_interval=interval,
+                anchor_day=next_anchor if interval in ("MONTHLY", "QUARTERLY", "YEARLY") else None,
                 next_bill_generated=False,
             )
             self.db.add(next_bill)
@@ -266,6 +284,9 @@ class PaymentService:
         bill_id: uuid.UUID,
         payer: User,
         family_group_id: Optional[uuid.UUID] = None,
+        amount: Optional[Decimal] = None,
+        covers: Optional[str] = None,
+        next_due_date: Optional[date] = None,
         ip_address: Optional[str] = None,
         paid_by: Optional[User] = None,
     ) -> UpcomingRadar:
@@ -318,7 +339,22 @@ class PaymentService:
                     "Another payment transaction is currently processing for this bill.",
                 )
 
-        # 4. Mark status as PAID_UNVERIFIED
+        # Validate optional period coverage and custom next due date before saving.
+        covers_val = covers.value if hasattr(covers, "value") else covers
+        if covers_val == "ONCE" and next_due_date is not None:
+            raise ValidationException(
+                "A one-time payment does not schedule a next bill.",
+                code="INVALID_NEXT_DUE_DATE",
+            )
+        if next_due_date is not None and next_due_date <= bill.due_date:
+            raise ValidationException(
+                "Next due date must be after the current due date.",
+                code="INVALID_NEXT_DUE_DATE",
+            )
+
+        # 4. Save updated amount and mark status as PAID_UNVERIFIED
+        settled_amount = amount if amount is not None else bill.amount
+        bill.amount = settled_amount
         bill.bill_status = "PAID_UNVERIFIED"
         bill.paid_at = now
         self.db.add(bill)
@@ -327,7 +363,7 @@ class PaymentService:
         txn = PaymentTransaction(
             bill_id=bill.id,
             paid_by_user_id=paid_by.id,
-            amount=bill.amount,
+            amount=settled_amount,
             idempotency_key=f"self_reported_{uuid.uuid4().hex}",
             status="SUCCESS",
             paid_by_display_name_snapshot=f"{paid_by.display_name} (Self-Reported)",
@@ -343,8 +379,31 @@ class PaymentService:
             await self.db.rollback()
             raise ConflictException("ALREADY_PAID", "Bill has already been settled.")
 
-        # 6. Shared recurring bill auto-spawn
-        self._spawn_next_recurring_bill_if_needed(bill)
+        # 6. Shared recurring bill auto-spawn respecting selected coverage
+        if covers_val == "ONCE":
+            spawn_next = False
+            next_interval = "NONE"
+        elif covers_val in ("MONTHLY", "QUARTERLY", "YEARLY"):
+            spawn_next = True
+            next_interval = covers_val
+        elif next_due_date is not None:
+            spawn_next = True
+            next_interval = bill.recurrence_interval
+        else:
+            spawn_next = bill.recurrence_interval != "NONE"
+            next_interval = bill.recurrence_interval
+
+        if spawn_next:
+            self._spawn_next_recurring_bill_if_needed(
+                bill,
+                next_due_override=next_due_date,
+                effective_interval=next_interval,
+                anchor_day_override=(
+                    next_due_date.day
+                    if next_due_date is not None
+                    else (bill.anchor_day or bill.due_date.day)
+                ),
+            )
 
         # 7. Outbox notification
         outbox_event = OutboxEvent(
@@ -439,29 +498,36 @@ class PaymentService:
             sandbox=True,
         )
 
+    def _add_calendar_months(
+        self,
+        current_due: date,
+        months: int,
+        anchor_day: Optional[int] = None,
+    ) -> date:
+        import calendar
+
+        target_anchor = anchor_day or current_due.day
+        zero_month = (current_due.month - 1) + months
+        year = current_due.year + zero_month // 12
+        month = (zero_month % 12) + 1
+        max_day = calendar.monthrange(year, month)[1]
+        return date(year, month, min(target_anchor, max_day))
+
     def _compute_next_due_date(
         self,
         current_due: date,
         recurrence_interval: str,
         anchor_day: Optional[int] = None,
     ) -> date:
-        import calendar
-
+        months_map = {
+            "MONTHLY": 1,
+            "QUARTERLY": 3,
+            "YEARLY": 12,
+        }
         if recurrence_interval == "WEEKLY":
             return current_due + timedelta(days=7)
-        elif recurrence_interval == "MONTHLY":
-            target_anchor = anchor_day or current_due.day
-            year = current_due.year + (1 if current_due.month == 12 else 0)
-            month = 1 if current_due.month == 12 else current_due.month + 1
-            max_day = calendar.monthrange(year, month)[1]
-            day = min(target_anchor, max_day)
-            return date(year, month, day)
-        elif recurrence_interval == "QUARTERLY":
-            return current_due + timedelta(days=91)
-        elif recurrence_interval == "YEARLY":
-            target_anchor = anchor_day or current_due.day
-            year = current_due.year + 1
-            max_day = calendar.monthrange(year, current_due.month)[1]
-            day = min(target_anchor, max_day)
-            return date(year, current_due.month, day)
+        if recurrence_interval in months_map:
+            return self._add_calendar_months(
+                current_due, months_map[recurrence_interval], anchor_day=anchor_day
+            )
         return current_due

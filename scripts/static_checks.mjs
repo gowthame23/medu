@@ -58,15 +58,20 @@ const routes = [
   "src/app/register/page.tsx",
   "src/lib/api.ts",
   "src/context/AuthContext.tsx",
+  "src/lib/services.ts",
   "src/components/DashboardView.tsx",
   "src/components/LiabilitiesVaultView.tsx",
-  "src/app/pay/page.tsx",
   "src/components/SafeVerifyPaymentModal.tsx",
 ];
 
 for (const r of routes) {
   assert(fs.existsSync(path.join(rootDir, r)), `Required file exists: ${r}`);
 }
+
+assert(
+  !fs.existsSync(path.join(rootDir, "src/app/pay/page.tsx")),
+  "Legacy /pay page removed",
+);
 
 // 4. Verify API client has no hardcoded localhost in api.ts
 const apiTs = fs.readFileSync(path.join(rootDir, "src/lib/api.ts"), "utf-8");

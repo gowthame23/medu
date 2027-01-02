@@ -212,43 +212,51 @@ async function runE2E() {
     const billAmount = "1200.00";
     await page.fill('input[placeholder="Electricity"]', billTitle);
     await page.fill('input[placeholder="2450"]', billAmount);
+    await page.fill(
+      'input[placeholder="https://..."]',
+      "https://www.netflix.com/youraccount",
+    );
     await page.click('div[role="dialog"] button[type="submit"]');
 
     // Wait for modal to close and bill to appear in list
     await page.waitForSelector(`text=${billTitle}`, { timeout: 8000 });
     console.log(`  -> Bill '${billTitle}' added and visible in the list.`);
 
-    // STEP 6: Pay the bill via Sandbox UPI
-    console.log("  -> Step 6: Paying bill via Sandbox UPI intent...");
-    // Find the bill card and click Pay with UPI
+    // STEP 6: Open Pay link and confirm "Did you pay?"
+    console.log("  -> Step 6: Opening Pay link and confirming payment...");
+    // Keep external test offline-safe if a popup tab opens.
+    await context.route("https://www.netflix.com/**", (route) =>
+      route.abort("blockedbyclient"),
+    );
+    context.on("page", (popup) => {
+      popup.close().catch(() => {});
+    });
+
     const billCard = page.locator("li", { hasText: billTitle });
-    const payBtn = billCard.locator('button:has-text("Pay with UPI")');
-    await payBtn.click();
+    const payLink = billCard.locator('a:has-text("Pay")');
+    await payLink.waitFor({ state: "visible", timeout: 5000 });
+    await payLink.click();
 
-    // The button goes to the payment page
-    await page.waitForURL("**/pay?bill=*", { timeout: 8000 });
-    console.log("  -> On the payment page. Executing payment...");
-    await page.click('button:has-text("Pay ₹")');
-
-    // Wait for payment confirmation, then go back
-    await page.waitForSelector("text=Ref ", { timeout: 8000 });
-    console.log("  -> Sandbox payment executed and confirmed by provider.");
-    await page.click('button:has-text("Back to bills")');
-    await page.waitForSelector('[data-testid="month-summary"]', {
+    await page.waitForSelector('div[role="dialog"]:has-text("Did you pay?")', {
+      timeout: 8000,
+    });
+    await page.click('div[role="dialog"] button:has-text("Yes, I paid")');
+    await page.waitForSelector('div[role="dialog"]', {
+      state: "detached",
       timeout: 8000,
     });
 
-    // Switch to the "All" filter to see paid bills too
+    // Switch to the "All" filter to see paid and next-period bills too
     console.log(
       "  -> Switching to 'All' bills view to inspect settled state...",
     );
     await page.click('button:text-is("All")');
     await page.waitForTimeout(500);
 
-    // Verify bill now shows Paid
-    const verifiedStatus = billCard.locator('text="Paid"');
-    await verifiedStatus.waitFor({ state: "visible", timeout: 8000 });
-    console.log("  -> Bill card updated to 'Paid'.");
+    // Verify paid bill card now shows Marked paid
+    const paidCard = billCard.filter({ hasText: "Marked paid" });
+    await paidCard.waitFor({ state: "visible", timeout: 8000 });
+    console.log("  -> Bill card updated to 'Marked paid'.");
 
     // STEP 7: Final Logout
     console.log("  -> Step 7: Final sign out...");

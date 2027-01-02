@@ -38,6 +38,8 @@ class BillService:
             "amount": bill.amount,
             "due_date": bill.due_date,
             "consumer_number_masked": masked,
+            "website_url": bill.website_url,
+            "amount_varies": bool(bill.amount_varies),
             "category": bill.category,
             "bill_status": bill.bill_status,
             "recurrence_interval": bill.recurrence_interval,
@@ -64,6 +66,8 @@ class BillService:
         amount: Decimal,
         due_date: date,
         consumer_number: Optional[str] = None,
+        website_url: Optional[str] = None,
+        amount_varies: bool = False,
         category: str = "utility",
         recurrence_interval: str = "NONE",
     ) -> UpcomingRadarResponse:
@@ -73,6 +77,8 @@ class BillService:
             amount=amount,
             due_date=due_date,
             consumer_number=consumer_number,
+            website_url=website_url,
+            amount_varies=amount_varies,
             category=category,
             recurrence_interval=recurrence_interval,
         )
@@ -101,13 +107,25 @@ class BillService:
         return [await self._enrich_bill_response(b) for b in bills]
 
     async def mark_personal_bill_paid(
-        self, user: User, bill_id: uuid.UUID, ip_address: Optional[str] = None
+        self,
+        user: User,
+        bill_id: uuid.UUID,
+        amount: Optional[Decimal] = None,
+        covers: Optional[str] = None,
+        next_due_date: Optional[date] = None,
+        ip_address: Optional[str] = None,
     ) -> UpcomingRadarResponse:
         from app.services.payment import PaymentService
 
         payment_service = PaymentService(self.db)
         updated = await payment_service.settle_self_reported_payment(
-            bill_id=bill_id, payer=user, family_group_id=None, ip_address=ip_address
+            bill_id=bill_id,
+            payer=user,
+            family_group_id=None,
+            amount=amount,
+            covers=covers,
+            next_due_date=next_due_date,
+            ip_address=ip_address,
         )
         return await self._enrich_bill_response(updated)
 
@@ -119,6 +137,8 @@ class BillService:
         amount: Decimal,
         due_date: date,
         consumer_number: Optional[str] = None,
+        website_url: Optional[str] = None,
+        amount_varies: bool = False,
         category: str = "utility",
         recurrence_interval: str = "NONE",
     ) -> UpcomingRadarResponse:
@@ -129,6 +149,8 @@ class BillService:
             amount=amount,
             due_date=due_date,
             consumer_number=consumer_number,
+            website_url=website_url,
+            amount_varies=amount_varies,
             category=category,
             recurrence_interval=recurrence_interval,
         )
@@ -162,6 +184,9 @@ class BillService:
         bill_id: uuid.UUID,
         user: User,
         paid_by: Optional[User] = None,
+        amount: Optional[Decimal] = None,
+        covers: Optional[str] = None,
+        next_due_date: Optional[date] = None,
         ip_address: Optional[str] = None,
     ) -> UpcomingRadarResponse:
         from app.services.payment import PaymentService
@@ -172,6 +197,9 @@ class BillService:
             payer=user,
             paid_by=paid_by,
             family_group_id=family_group_id,
+            amount=amount,
+            covers=covers,
+            next_due_date=next_due_date,
             ip_address=ip_address,
         )
         return await self._enrich_bill_response(updated)
@@ -184,6 +212,9 @@ class BillService:
         amount: Optional[Decimal] = None,
         due_date: Optional[date] = None,
         consumer_number: Optional[str] = None,
+        website_url: Optional[str] = None,
+        clear_website_url: bool = False,
+        amount_varies: Optional[bool] = None,
         category: Optional[str] = None,
         recurrence_interval: Optional[str] = None,
     ) -> UpcomingRadarResponse:
@@ -197,6 +228,9 @@ class BillService:
             amount=amount,
             due_date=due_date,
             consumer_number=consumer_number,
+            website_url=website_url,
+            clear_website_url=clear_website_url,
+            amount_varies=amount_varies,
             category=category,
             recurrence_interval=recurrence_interval,
         )

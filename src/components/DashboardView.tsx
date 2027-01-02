@@ -1,9 +1,10 @@
 "use client";
 
 import React, { useState } from "react";
-import { Plus, Trash2 } from "lucide-react";
+import { ExternalLink, Plus, Trash2 } from "lucide-react";
 import { api, BillRadarItem, FamilyMember } from "@/lib/api";
 import { toPaise, formatPaise, rupees } from "@/lib/money";
+import { normalizeHttpsUrl } from "@/lib/services";
 import SafeVerifyPaymentModal from "@/components/SafeVerifyPaymentModal";
 
 interface DashboardViewProps {
@@ -11,7 +12,6 @@ interface DashboardViewProps {
   upcomingBills: BillRadarItem[];
   allBills: BillRadarItem[];
   onOpenAddRadar: () => void;
-  onPay: (bill: BillRadarItem) => void;
   onRefreshDashboard: () => void;
   familyId?: string;
   canMarkPaid: boolean;
@@ -64,9 +64,19 @@ function StatusLabel({
       </span>
     );
   }
-  if (bill.bill_status === "OVERDUE")
-    return <span className="text-rose-600 font-medium">Overdue</span>;
-  return <span className="text-gray-500">Due {bill.due_date}</span>;
+  if (bill.bill_status === "OVERDUE") {
+    return (
+      <span className="text-rose-600 font-medium">
+        Overdue{bill.amount_varies ? " · amount changes" : ""}
+      </span>
+    );
+  }
+  return (
+    <span className="text-gray-500">
+      Due {bill.due_date}
+      {bill.amount_varies ? " · amount changes" : ""}
+    </span>
+  );
 }
 
 export default function DashboardView({
@@ -74,7 +84,6 @@ export default function DashboardView({
   upcomingBills,
   allBills,
   onOpenAddRadar,
-  onPay,
   onRefreshDashboard,
   familyId,
   canMarkPaid,
@@ -220,24 +229,33 @@ export default function DashboardView({
                 </div>
               </div>
 
-              {!bill.is_paid && (
-                <div className="flex gap-2 mt-3">
-                  <button
-                    onClick={() => onPay(bill)}
-                    className="flex-1 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-sm font-medium transition"
-                  >
-                    Pay with UPI
-                  </button>
-                  {canMarkPaid && (
-                    <button
-                      onClick={() => setVerifyModalBill(bill)}
-                      className="flex-1 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 rounded-xl text-sm font-medium transition"
-                    >
-                      Mark paid
-                    </button>
-                  )}
-                </div>
-              )}
+              {!bill.is_paid && canMarkPaid && (() => {
+                const safeUrl = normalizeHttpsUrl(bill.website_url);
+                return (
+                  <div className="flex gap-2 mt-3">
+                    {safeUrl ? (
+                      <a
+                        href={safeUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={() => setVerifyModalBill(bill)}
+                        className="flex-1 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-sm font-medium transition inline-flex items-center justify-center gap-1.5"
+                      >
+                        Pay
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      </a>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setVerifyModalBill(bill)}
+                        className="flex-1 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-sm font-medium transition"
+                      >
+                        I paid
+                      </button>
+                    )}
+                  </div>
+                );
+              })()}
             </li>
           ))}
         </ul>
